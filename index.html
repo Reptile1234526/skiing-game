@@ -95,6 +95,40 @@
             font-weight: bold; letter-spacing: 1px;
         }
         #restart-btn:hover { background: #5599dd; }
+
+        /* Mode selection */
+        .mode-buttons { display: flex; gap: 15px; margin-bottom: 20px; }
+        .mode-btn {
+            font-size: 18px; padding: 14px 30px; border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 8px; background: rgba(0,0,0,0.3); color: #fff;
+            cursor: pointer; pointer-events: all; font-weight: bold;
+            transition: all 0.15s; backdrop-filter: blur(5px);
+        }
+        .mode-btn:hover { background: rgba(255,255,255,0.15); border-color: #fff; }
+        .mode-btn.selected { background: #e84040; border-color: #e84040; }
+        .mode-desc {
+            color: #ccddef; font-size: 14px; text-align: center;
+            margin-bottom: 25px; max-width: 500px; line-height: 1.6;
+        }
+
+        /* Olympic HUD extras */
+        #section-display {
+            position: absolute; top: 55px; left: 50%; transform: translateX(-50%);
+            font-size: 20px; color: #ffdd44; text-shadow: 1px 1px 3px rgba(0,0,0,0.8);
+            font-weight: bold; transition: opacity 0.3s;
+        }
+        #progress-bar {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 300px; height: 8px; background: rgba(0,0,0,0.4); border-radius: 4px;
+        }
+        #progress-fill {
+            height: 100%; background: linear-gradient(90deg, #44aaff, #ffdd44);
+            border-radius: 4px; width: 0%; transition: width 0.2s;
+        }
+        #split-display {
+            position: absolute; top: 130px; right: 30px;
+            font-size: 16px; color: #88ff88;
+        }
     </style>
 </head>
 <body>
@@ -106,11 +140,21 @@
             <div id="multiplier-display" class="hud-text"></div>
             <div id="gates-display" class="hud-text"></div>
             <div id="timer-display" class="hud-text"></div>
+            <div id="section-display" class="hud-text" style="display:none"></div>
+            <div id="split-display" class="hud-text" style="display:none"></div>
+            <div id="progress-bar" style="display:none"><div id="progress-fill"></div></div>
         </div>
 
         <div id="start-screen">
             <h1>ALPINE DESCENT</h1>
             <h2>Downhill Skiing Challenge</h2>
+            <div class="mode-buttons">
+                <button class="mode-btn selected" id="mode-freeride" onclick="selectMode('freeride')">FREERIDE</button>
+                <button class="mode-btn" id="mode-olympic" onclick="selectMode('olympic')">OLYMPIC DOWNHILL</button>
+            </div>
+            <div class="mode-desc" id="mode-description">
+                Endless downhill run. Dodge obstacles, hit gates, build your multiplier.
+            </div>
             <div class="controls-box">
                 <kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> &mdash; Steer<br>
                 <kbd>W</kbd> or <kbd>&uarr;</kbd> &mdash; Tuck (speed up)<br>
@@ -122,13 +166,15 @@
         </div>
 
         <div id="gameover-screen">
-            <h1>WIPEOUT!</h1>
+            <h1 id="gameover-title">WIPEOUT!</h1>
             <div class="stats">
                 <div>Distance: <span id="final-distance">0</span>m</div>
                 <div>Score: <span id="final-score">0</span></div>
                 <div>Gates: <span id="final-gates">0</span></div>
                 <div>Top Speed: <span id="final-speed">0</span> km/h</div>
                 <div>Time: <span id="final-time">0:00</span></div>
+                <div id="final-penalties" style="display:none">Penalties: <span id="penalty-count">0</span> missed gates (+<span id="penalty-time">0</span>s)</div>
+                <div id="final-total" style="display:none; font-size:28px; color:#ffdd44; margin-top:10px">Final Time: <span id="total-time">0:00.00</span></div>
             </div>
             <button id="restart-btn">TRY AGAIN</button>
         </div>
@@ -148,6 +194,30 @@
     let obstacles = [];
     let gates = [];
     let snowParticles, sprayParticles;
+    let gameMode = 'freeride'; // 'freeride' or 'olympic'
+
+    // Olympic mode state
+    let olympicCourseLength = 0;
+    let olympicGates = [];
+    let olympicSections = [];
+    let currentSection = '';
+    let sectionDisplayTimer = 0;
+    let missedGates = 0;
+    let splitTimes = [];
+    let courseFinished = false;
+    let finishLineZ = 0;
+    let finishLineObj = null;
+
+    // Mode selection UI
+    function selectMode(mode) {
+        gameMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
+        document.getElementById('mode-' + mode).classList.add('selected');
+        document.getElementById('mode-description').textContent =
+            mode === 'freeride'
+                ? 'Endless downhill run. Dodge obstacles, hit gates, build your multiplier.'
+                : 'Bormio Stelvio course — 2026 Olympic Downhill. 3.2km, 987m drop. Race the clock!';
+    }
 
     // Game state
     let speed = 0;
@@ -605,6 +675,9 @@
     }
 
     function getTerrainY(x, z) {
+        if (gameMode === 'olympic') {
+            return getOlympicTerrainY(x, z);
+        }
         let y = 0;
         y += Math.sin(x * 0.08 + z * 0.03) * 0.8;
         y += Math.sin(x * 0.15 + z * 0.07) * 0.4;
@@ -674,7 +747,9 @@
     }
 
     // --- MOUNTAINS BACKDROP ---
+    let mountainGroup;
     function createMountains() {
+        mountainGroup = new THREE.Group();
         const mtMat = new THREE.MeshStandardMaterial({ color: 0x8899aa, roughness: 0.95 });
         const snowPeakMat = new THREE.MeshStandardMaterial({ color: 0xe8e8f0, roughness: 0.9 });
 
@@ -687,14 +762,361 @@
             const mtGeo = new THREE.ConeGeometry(w, h, 5);
             const mt = new THREE.Mesh(mtGeo, mtMat);
             mt.position.set(Math.cos(angle) * dist, h * 0.3, Math.sin(angle) * dist + 150);
-            scene.add(mt);
+            mountainGroup.add(mt);
 
             // Snow peak
             const peakGeo = new THREE.ConeGeometry(w * 0.4, h * 0.3, 5);
             const peak = new THREE.Mesh(peakGeo, snowPeakMat);
             peak.position.set(mt.position.x, h * 0.7, mt.position.z);
-            scene.add(peak);
+            mountainGroup.add(peak);
         }
+        scene.add(mountainGroup);
+    }
+
+    // --- OLYMPIC COURSE: BORMIO STELVIO ---
+    // 2026 Milan-Cortina Olympic downhill
+    // Real: 3,230m length, 987m vertical drop, max 63% gradient
+    // Course curves left/right down the mountain with real elevation
+    const STELVIO_COURSE = {
+        totalLength: 3230,
+        verticalDrop: 987,
+        startElevation: 2255,
+        sections: [
+            { name: 'START — Vallecetta Summit', zStart: 0, zEnd: 200, gradient: 0.35, width: 20, curve: 0 },
+            { name: 'Rocca Jump', zStart: 200, zEnd: 350, gradient: 0.50, width: 18, curve: 8, jump: true },
+            { name: 'Canalino Sertorelli', zStart: 350, zEnd: 650, gradient: 0.40, width: 14, curve: -20 },
+            { name: 'Fontana Lunga Bends', zStart: 650, zEnd: 950, gradient: 0.35, width: 16, curve: 35, curvy: true },
+            { name: 'Ermellini Turns', zStart: 950, zEnd: 1200, gradient: 0.38, width: 15, curve: -30, curvy: true },
+            { name: 'Carcentina Diagonal', zStart: 1200, zEnd: 1550, gradient: 0.45, width: 16, curve: 40 },
+            { name: 'San Pietro Wall', zStart: 1550, zEnd: 1850, gradient: 0.63, width: 14, curve: -15, steepest: true },
+            { name: 'San Pietro Jump', zStart: 1850, zEnd: 2000, gradient: 0.55, width: 16, curve: 10, jump: true },
+            { name: 'Forest Section', zStart: 2000, zEnd: 2500, gradient: 0.30, width: 18, curve: -35, trees: true },
+            { name: 'Counter-slope Turns', zStart: 2500, zEnd: 2850, gradient: 0.25, width: 20, curve: 45, curvy: true },
+            { name: 'Final Schuss', zStart: 2850, zEnd: 3100, gradient: 0.40, width: 22, curve: -20 },
+            { name: 'Finish — Bormio', zStart: 3100, zEnd: 3230, gradient: 0.20, width: 25, curve: 5 },
+        ],
+        gatePositions: []
+    };
+
+    // Compute cumulative elevation drop and lateral offset for each Z position
+    function getOlympicElevation(z) {
+        const course = STELVIO_COURSE;
+        let elev = 0;
+        for (const sec of course.sections) {
+            if (z <= sec.zStart) break;
+            const segZ = Math.min(z, sec.zEnd) - sec.zStart;
+            elev -= segZ * sec.gradient;
+            if (z <= sec.zEnd) break;
+        }
+        return elev;
+    }
+
+    function getOlympicCurveX(z) {
+        const course = STELVIO_COURSE;
+        let cx = 0;
+        for (const sec of course.sections) {
+            if (z <= sec.zStart) break;
+            const secLen = sec.zEnd - sec.zStart;
+            const segZ = Math.min(z, sec.zEnd) - sec.zStart;
+            const t = segZ / secLen;
+            // Smooth curve using sine interpolation
+            cx += sec.curve * (t - Math.sin(t * Math.PI * 2) / (Math.PI * 2));
+            if (z <= sec.zEnd) break;
+        }
+        return cx;
+    }
+
+    // Pre-generate gate positions for Stelvio
+    (function() {
+        const course = STELVIO_COURSE;
+        let gateZ = 80;
+        let gateIdx = 0;
+        while (gateZ < course.totalLength - 50) {
+            const sec = course.sections.find(s => gateZ >= s.zStart && gateZ < s.zEnd);
+            const w = sec ? sec.width : 20;
+            // Gates placed along the course centerline with zigzag offset
+            const curveX = getOlympicCurveX(gateZ);
+            const side = (gateIdx % 2 === 0) ? -1 : 1;
+            const offset = curveX + side * (1.5 + Math.random() * (w * 0.15));
+            const gateW = 4 + Math.random() * 2;
+            course.gatePositions.push({ z: gateZ, x: offset, width: gateW });
+            const spacing = (sec && sec.curvy) ? 40 + Math.random() * 20 : 60 + Math.random() * 30;
+            gateZ += spacing;
+            gateIdx++;
+        }
+    })();
+
+    function generateOlympicTerrain() {
+        const course = STELVIO_COURSE;
+        finishLineZ = course.totalLength;
+
+        // Generate terrain chunks for entire course + buffer
+        const totalChunks = Math.ceil((course.totalLength + CHUNK_DEPTH * 2) / CHUNK_DEPTH);
+        for (let i = -1; i <= totalChunks; i++) {
+            terrainChunks.push(createOlympicChunk(i * CHUNK_DEPTH));
+        }
+
+        // Place all gates along the course curve
+        course.gatePositions.forEach((gp, idx) => {
+            spawnOlympicGate(gp.z, gp.x, gp.width, idx);
+        });
+
+        // Place finish line at course center
+        const finishCX = getOlympicCurveX(finishLineZ);
+        createFinishLine(finishLineZ, finishCX);
+
+        // Place safety fencing / course markers along edges
+        for (let z = 20; z < course.totalLength; z += 15) {
+            const sec = course.sections.find(s => z >= s.zStart && z < s.zEnd);
+            if (!sec) continue;
+            const halfW = sec.width / 2;
+            const cx = getOlympicCurveX(z);
+            [-1, 1].forEach(side => {
+                const fx = cx + side * (halfW + 0.5);
+                const fy = getOlympicTerrainY(fx, z);
+                // Course marker pole
+                const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.5, 4);
+                const poleMat = new THREE.MeshStandardMaterial({ color: side > 0 ? 0xdd3333 : 0x3333dd });
+                const pole = new THREE.Mesh(poleGeo, poleMat);
+                pole.position.set(fx, fy + 0.75, z);
+                scene.add(pole);
+            });
+        }
+
+        // Safety netting at dangerous curves and steep sections
+        const netMat = new THREE.MeshStandardMaterial({
+            color: 0xff6600, transparent: true, opacity: 0.4, side: THREE.DoubleSide
+        });
+        course.sections.forEach(sec => {
+            if (!sec.curvy && !sec.steepest) return;
+            const outerSide = sec.curve > 0 ? 1 : -1;
+            const cx1 = getOlympicCurveX(sec.zStart);
+            const cx2 = getOlympicCurveX(sec.zEnd);
+            const halfW = sec.width / 2;
+            const netLen = sec.zEnd - sec.zStart;
+            const netGeo = new THREE.PlaneGeometry(netLen, 2.5);
+            const net = new THREE.Mesh(netGeo, netMat);
+            const netX = (cx1 + cx2) / 2 + outerSide * (halfW + 1.5);
+            const netY = getOlympicTerrainY(netX, (sec.zStart + sec.zEnd) / 2) + 1.25;
+            net.position.set(netX, netY, (sec.zStart + sec.zEnd) / 2);
+            net.rotation.y = Math.PI / 2;
+            scene.add(net);
+        });
+
+        // Trees along course edges, denser in forest
+        course.sections.forEach(sec => {
+            const treeDensity = sec.trees ? 0.025 : 0.008;
+            const sectionLen = sec.zEnd - sec.zStart;
+            const treeCount = Math.floor(sec.width * sectionLen * treeDensity);
+            for (let i = 0; i < treeCount; i++) {
+                const z = sec.zStart + Math.random() * sectionLen;
+                const halfW = sec.width / 2;
+                const cx = getOlympicCurveX(z);
+                let x;
+                if (sec.trees) {
+                    // Forest: trees close but leave corridor
+                    const relX = (Math.random() - 0.5) * sec.width * 1.3;
+                    if (Math.abs(relX) < 3.5) continue;
+                    x = cx + relX;
+                } else {
+                    // Edge trees beyond course boundary
+                    x = cx + (Math.random() > 0.5 ? 1 : -1) * (halfW + 1 + Math.random() * halfW * 0.5);
+                }
+                createOlympicTree(x, z);
+            }
+        });
+    }
+
+    function getOlympicTerrainY(x, z) {
+        const course = STELVIO_COURSE;
+        const sec = course.sections.find(s => z >= s.zStart && z < s.zEnd) || course.sections[course.sections.length - 1];
+        const halfW = sec.width / 2;
+        const curveX = getOlympicCurveX(z);
+        // x relative to course centerline
+        const relX = x - curveX;
+
+        let y = 0;
+        // Elevation drop (this is the big one — course drops 987m scaled down)
+        // Scale: 987m drop over 3230m, but we scale elevation by 0.3 for playability
+        y += getOlympicElevation(z) * 0.3;
+        // Subtle undulation
+        y += Math.sin(relX * 0.08 + z * 0.02) * 0.3;
+        y += Math.sin(relX * 0.15 + z * 0.05) * 0.15;
+        // Course corridor — raised edges form visible valley walls
+        const edgeDist = Math.max(0, Math.abs(relX) - halfW);
+        y += edgeDist * 0.8 + edgeDist * edgeDist * 0.02;
+        // Banking in curves — outer edge tilts up, inner tilts down
+        const secProgress = sec.zEnd > sec.zStart ? (z - sec.zStart) / (sec.zEnd - sec.zStart) : 0;
+        const curveDir = Math.sign(sec.curve);
+        const curveMag = Math.abs(sec.curve);
+        const bankStrength = Math.sin(secProgress * Math.PI) * Math.min(curveMag / 30, 1);
+        y += relX * curveDir * bankStrength * 0.12;
+        // Jump ramps
+        if (sec.jump) {
+            if (secProgress > 0.3 && secProgress < 0.5 && Math.abs(relX) < halfW * 0.8) {
+                y += Math.sin((secProgress - 0.3) / 0.2 * Math.PI) * 3;
+            }
+        }
+        return y;
+    }
+
+    function createOlympicChunk(zStart) {
+        const segW = 60, segD = 50;
+        const chunkWidth = 120;
+        const geo = new THREE.PlaneGeometry(chunkWidth, CHUNK_DEPTH, segW, segD);
+        geo.rotateX(-Math.PI / 2);
+
+        const positions = geo.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            const x = positions.getX(i);
+            const z = positions.getZ(i);
+            const worldZ = z + zStart;
+            positions.setY(i, getOlympicTerrainY(x, worldZ));
+        }
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, snowMat);
+        mesh.position.set(0, 0, zStart);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        return { mesh, zStart, obstacles: [], gateObj: null };
+    }
+
+    function spawnOlympicGate(z, x, width, idx) {
+        const group = new THREE.Group();
+        const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8);
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xdd2222, roughness: 0.5 });
+        const blueMat = new THREE.MeshStandardMaterial({ color: 0x2244dd, roughness: 0.5 });
+
+        // Alternate red/blue gates like real slalom
+        const mat = (idx % 2 === 0) ? redMat : blueMat;
+
+        const leftPole = new THREE.Mesh(poleGeo, mat);
+        leftPole.position.set(-width / 2, 1.25, 0);
+        leftPole.castShadow = true;
+        group.add(leftPole);
+
+        const rightPole = new THREE.Mesh(poleGeo, mat);
+        rightPole.position.set(width / 2, 1.25, 0);
+        rightPole.castShadow = true;
+        group.add(rightPole);
+
+        // Gate number flag
+        const flagGeo = new THREE.PlaneGeometry(0.6, 0.4);
+        const canvas = document.createElement('canvas');
+        canvas.width = 64; canvas.height = 32;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = (idx % 2 === 0) ? '#dd2222' : '#2244dd';
+        ctx.fillRect(0, 0, 64, 32);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 22px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(idx + 1), 32, 24);
+        const flagTex = new THREE.CanvasTexture(canvas);
+        const flagMat = new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide });
+        const flag = new THREE.Mesh(flagGeo, flagMat);
+        flag.position.set(-width / 2, 2.5, 0);
+        group.add(flag);
+
+        group.position.set(x, getTerrainY(x, z), z);
+        scene.add(group);
+
+        const gate = { group, x, z, width, passed: false, missed: false, idx };
+        gates.push(gate);
+    }
+
+    function createFinishLine(z, cx) {
+        cx = cx || 0;
+        const group = new THREE.Group();
+
+        // Finish banner
+        const bannerGeo = new THREE.PlaneGeometry(12, 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        // Checkerboard pattern
+        const sq = 16;
+        for (let r = 0; r < canvas.height / sq; r++) {
+            for (let c = 0; c < canvas.width / sq; c++) {
+                ctx.fillStyle = (r + c) % 2 === 0 ? '#111' : '#fff';
+                ctx.fillRect(c * sq, r * sq, sq, sq);
+            }
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(120, 20, 280, 90);
+        ctx.fillStyle = '#ffdd44';
+        ctx.font = 'bold 48px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('FINISH', 256, 80);
+        const bannerTex = new THREE.CanvasTexture(canvas);
+        const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
+        const banner = new THREE.Mesh(bannerGeo, bannerMat);
+        banner.position.y = 4;
+        group.add(banner);
+
+        // Support poles
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.6 });
+        const poleGeo = new THREE.CylinderGeometry(0.1, 0.1, 5, 8);
+        [-6, 6].forEach(x => {
+            const pole = new THREE.Mesh(poleGeo, poleMat);
+            pole.position.set(x, 2.5, 0);
+            group.add(pole);
+        });
+
+        group.position.set(cx, getTerrainY(cx, z), z);
+        scene.add(group);
+        finishLineObj = group;
+    }
+
+    function createOlympicTree(x, z) {
+        const group = new THREE.Group();
+        const height = 3 + Math.random() * 4;
+        const trunkH = height * 0.3;
+        const crownH = height * 0.7;
+
+        const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, trunkH, 6);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.9 });
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = trunkH / 2;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const treeMat = new THREE.MeshStandardMaterial({ color: 0x1a5c2a, roughness: 0.8 });
+        const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xeeeef5, roughness: 0.9 });
+        const layers = 2 + Math.floor(Math.random() * 2);
+        for (let l = 0; l < layers; l++) {
+            const f = l / layers;
+            const radius = (1.4 - f * 0.5) * (0.7 + Math.random() * 0.3);
+            const coneH = crownH / layers * 1.3;
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, coneH, 7), treeMat);
+            cone.position.y = trunkH + f * crownH * 0.7 + coneH * 0.4;
+            cone.castShadow = true;
+            group.add(cone);
+        }
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.3, 7), snowCapMat);
+        cap.position.y = trunkH + crownH * 0.65;
+        group.add(cap);
+
+        group.position.set(x, getTerrainY(x, z), z);
+        scene.add(group);
+        obstacles.push({ group, x, z, radius: 0.5, type: 'tree' });
+    }
+
+    function createOlympicRock(x, z) {
+        const size = 0.5 + Math.random() * 0.8;
+        const geo = new THREE.IcosahedronGeometry(size, 0);
+        const mat = new THREE.MeshStandardMaterial({ color: 0x666670, roughness: 0.9, metalness: 0.1 });
+        const group = new THREE.Group();
+        const rock = new THREE.Mesh(geo, mat);
+        rock.position.y = size * 0.3;
+        rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        rock.scale.y = 0.6;
+        rock.castShadow = true;
+        group.add(rock);
+        group.position.set(x, getTerrainY(x, z), z);
+        scene.add(group);
+        obstacles.push({ group, x, z, radius: size * 0.7, type: 'rock' });
     }
 
     // --- GAME LOGIC ---
@@ -719,6 +1141,11 @@
         skierY = 0;
         isTucking = false;
         cameraShake = 0;
+        missedGates = 0;
+        splitTimes = [];
+        courseFinished = false;
+        currentSection = '';
+        sectionDisplayTimer = 0;
 
         // Clear old terrain/obstacles
         terrainChunks.forEach(c => {
@@ -726,6 +1153,10 @@
             c.obstacles.forEach(o => scene.remove(o.group));
             if (c.gateObj) scene.remove(c.gateObj.group);
         });
+        // Clear olympic obstacles separately
+        obstacles.forEach(o => scene.remove(o.group));
+        gates.forEach(g => scene.remove(g.group));
+        if (finishLineObj) { scene.remove(finishLineObj); finishLineObj = null; }
         terrainChunks = [];
         obstacles = [];
         gates = [];
@@ -734,9 +1165,23 @@
         skierGroup.position.set(0, 0, 0);
         skierGroup.rotation.y = 0;
 
-        // Generate initial terrain
-        for (let i = -1; i < VISIBLE_CHUNKS; i++) {
-            terrainChunks.push(createTerrainChunk(i * CHUNK_DEPTH));
+        // Olympic HUD elements
+        const isOlympic = gameMode === 'olympic';
+        document.getElementById('section-display').style.display = isOlympic ? 'block' : 'none';
+        document.getElementById('progress-bar').style.display = isOlympic ? 'block' : 'none';
+        document.getElementById('split-display').style.display = isOlympic ? 'block' : 'none';
+        document.getElementById('score-display').style.display = isOlympic ? 'none' : 'block';
+        document.getElementById('multiplier-display').style.display = isOlympic ? 'none' : 'block';
+
+        if (isOlympic) {
+            // Reset gate passed/missed state
+            STELVIO_COURSE.gatePositions.forEach(g => { g._passed = false; g._missed = false; });
+            generateOlympicTerrain();
+        } else {
+            // Freeride: procedural terrain
+            for (let i = -1; i < VISIBLE_CHUNKS; i++) {
+                terrainChunks.push(createTerrainChunk(i * CHUNK_DEPTH));
+            }
         }
 
         clock.start();
@@ -744,9 +1189,20 @@
         animate();
     }
 
-    function gameOver() {
+    function gameOver(finished) {
         gameRunning = false;
         document.getElementById('gameover-screen').style.display = 'flex';
+
+        const isOlympic = gameMode === 'olympic';
+
+        if (finished && isOlympic) {
+            document.getElementById('gameover-title').textContent = 'FINISH!';
+            document.getElementById('gameover-title').style.color = '#44dd44';
+        } else {
+            document.getElementById('gameover-title').textContent = 'WIPEOUT!';
+            document.getElementById('gameover-title').style.color = '#ff4444';
+        }
+
         document.getElementById('final-distance').textContent = Math.floor(distance);
         document.getElementById('final-score').textContent = Math.floor(score);
         document.getElementById('final-gates').textContent = gateCount;
@@ -754,6 +1210,24 @@
         const mins = Math.floor(gameTime / 60);
         const secs = Math.floor(gameTime % 60);
         document.getElementById('final-time').textContent = mins + ':' + String(secs).padStart(2, '0');
+
+        // Olympic-specific stats
+        const penaltiesEl = document.getElementById('final-penalties');
+        const totalEl = document.getElementById('final-total');
+        if (isOlympic && finished) {
+            const penaltyTime = missedGates * 2; // 2 second penalty per missed gate
+            const totalTime = gameTime + penaltyTime;
+            penaltiesEl.style.display = 'block';
+            document.getElementById('penalty-count').textContent = missedGates;
+            document.getElementById('penalty-time').textContent = penaltyTime;
+            totalEl.style.display = 'block';
+            const tMins = Math.floor(totalTime / 60);
+            const tSecs = (totalTime % 60).toFixed(2);
+            document.getElementById('total-time').textContent = tMins + ':' + String(Math.floor(tSecs)).padStart(2, '0') + '.' + tSecs.split('.')[1];
+        } else {
+            penaltiesEl.style.display = 'none';
+            totalEl.style.display = 'none';
+        }
     }
 
     // --- UPDATE ---
@@ -840,10 +1314,19 @@
         skierGroup.position.x += moveX;
 
         // Clamp X to terrain bounds
-        const halfW = TERRAIN_WIDTH / 2 - 2;
-        skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
+        if (gameMode === 'olympic') {
+            // Clamp relative to the course centerline
+            const cx = getOlympicCurveX(skierGroup.position.z);
+            const sec = STELVIO_COURSE.sections.find(s => skierGroup.position.z >= s.zStart && skierGroup.position.z < s.zEnd)
+                || STELVIO_COURSE.sections[STELVIO_COURSE.sections.length - 1];
+            const halfW = sec.width / 2 + 2;
+            skierGroup.position.x = Math.max(cx - halfW, Math.min(cx + halfW, skierGroup.position.x));
+        } else {
+            const halfW = TERRAIN_WIDTH / 2 - 2;
+            skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
+        }
 
-        // Terrain following with smoothing
+        // Terrain following
         const terrainY = getTerrainY(skierGroup.position.x, skierGroup.position.z);
         skierGroup.position.y = terrainY + skierY;
 
@@ -896,9 +1379,10 @@
         // Skis point in turning direction
         if (ud.skis) {
             ud.skis.forEach(ski => {
-                ski.rotation.y = steerAngle * 0.35;
-                // Skis edge when carving (tilt on X axis)
-                ski.rotation.x = steerAngle * edgeAngle * 0.15;
+                ski.rotation.y = steerAngle * 0.25;
+                // Skis edge when carving — tilt on Z axis (roll) not X (pitch)
+                ski.rotation.z = -steerAngle * edgeAngle * 0.2;
+                ski.rotation.x = 0;
             });
         }
 
@@ -927,13 +1411,22 @@
         const camDist = 10 + speedFactor * 5;
         const camHeight = 5 + speedFactor * 3 + (isTucking ? -1 : 0);
 
-        const targetX = skierGroup.position.x * 0.6 + steerAngle * 1.5;
+        // In Olympic mode, keep camera on the course centerline
+        const camCenterX = (gameMode === 'olympic') ? getOlympicCurveX(skierGroup.position.z) : skierGroup.position.x * 0.6;
+        const targetX = camCenterX + steerAngle * 0.5;
         const targetY = skierGroup.position.y + camHeight;
         const targetZ = skierGroup.position.z - camDist;
 
         camera.position.x += (targetX - camera.position.x) * 3.5 * delta;
         camera.position.y += (targetY - camera.position.y) * 3 * delta;
         camera.position.z += (targetZ - camera.position.z) * 4.5 * delta;
+
+        // Keep camera above terrain at its own position
+        const camTerrainY = getTerrainY(camera.position.x, camera.position.z);
+        const minCamY = camTerrainY + 3;
+        if (camera.position.y < minCamY) {
+            camera.position.y = minCamY;
+        }
 
         // Camera shake at high speed
         if (cameraShake > 0) {
@@ -943,10 +1436,12 @@
 
         // Look ahead of skier (further ahead at speed)
         const lookAhead = 12 + speedFactor * 10;
+        const lookAheadZ = skierGroup.position.z + lookAhead;
+        const lookCenterX = (gameMode === 'olympic') ? getOlympicCurveX(lookAheadZ) : skierGroup.position.x * 0.3;
         const lookTarget = new THREE.Vector3(
-            skierGroup.position.x * 0.3 + steerAngle * 2,
+            lookCenterX + steerAngle * 1,
             skierGroup.position.y + 0.5,
-            skierGroup.position.z + lookAhead
+            lookAheadZ
         );
         camera.lookAt(lookTarget);
 
@@ -964,6 +1459,9 @@
     }
 
     function updateTerrain() {
+        // Olympic mode: course is pre-generated, no scrolling needed
+        if (gameMode === 'olympic') return;
+
         const playerZ = skierGroup.position.z;
 
         // Remove chunks far behind
@@ -1003,7 +1501,7 @@
             const dz = sz - o.z;
             const dist = Math.sqrt(dx * dx + dz * dz);
             if (dist < skierRadius + o.radius) {
-                gameOver();
+                gameOver(false);
                 return;
             }
         }
@@ -1012,38 +1510,69 @@
     function checkGates() {
         const sx = skierGroup.position.x;
         const sz = skierGroup.position.z;
+        const isOlympic = gameMode === 'olympic';
 
         for (const gate of gates) {
-            if (gate.passed) continue;
+            if (gate.passed || gate.missed) continue;
             // Check if skier crossed the gate z-line
-            if (sz > gate.z - 1 && sz < gate.z + 2) {
+            if (sz > gate.z - 1 && sz < gate.z + 3) {
                 const relX = sx - gate.x;
                 if (Math.abs(relX) < gate.width / 2) {
                     // Passed through gate!
                     gate.passed = true;
                     gateCount++;
-                    multiplier = Math.min(10, multiplier + 1);
-                    multiplierTimer = 5; // 5 seconds to maintain multiplier
-                    score += 100 * multiplier;
-
-                    // Visual feedback - flash the banner
-                    const banner = gate.group.children[2];
-                    if (banner) {
-                        banner.material = new THREE.MeshStandardMaterial({
-                            color: 0x00ff44,
-                            side: THREE.DoubleSide,
-                            transparent: true,
-                            opacity: 0.9,
-                            emissive: 0x00ff44,
-                            emissiveIntensity: 0.5
-                        });
+                    if (!isOlympic) {
+                        multiplier = Math.min(10, multiplier + 1);
+                        multiplierTimer = 5;
                     }
-                } else if (sz > gate.z + 2) {
-                    // Missed the gate
-                    gate.passed = true;
+                    score += 100 * (isOlympic ? 1 : multiplier);
+
+                    // Visual feedback — green flash
+                    gate.group.children.forEach(child => {
+                        if (child.material && child.material.color) {
+                            child.material = child.material.clone();
+                            child.material.emissive = new THREE.Color(0x00ff44);
+                            child.material.emissiveIntensity = 0.5;
+                        }
+                    });
+                }
+            } else if (sz > gate.z + 5) {
+                // Missed the gate
+                gate.missed = true;
+                if (isOlympic) {
+                    missedGates++;
+                } else {
                     multiplier = 1;
                     multiplierTimer = 0;
                 }
+                // Red flash for missed
+                gate.group.children.forEach(child => {
+                    if (child.material && child.material.color) {
+                        child.material = child.material.clone();
+                        child.material.emissive = new THREE.Color(0xff2222);
+                        child.material.emissiveIntensity = 0.4;
+                        child.material.opacity = 0.4;
+                        child.material.transparent = true;
+                    }
+                });
+            }
+        }
+
+        // Olympic: check section name and finish line
+        if (isOlympic) {
+            const sec = STELVIO_COURSE.sections.find(s => sz >= s.zStart && sz < s.zEnd);
+            if (sec && sec.name !== currentSection) {
+                currentSection = sec.name;
+                sectionDisplayTimer = 3;
+            }
+            if (sectionDisplayTimer > 0) {
+                sectionDisplayTimer -= 0.016;
+            }
+
+            // Finish line
+            if (sz >= finishLineZ && !courseFinished) {
+                courseFinished = true;
+                gameOver(true);
             }
         }
     }
@@ -1129,8 +1658,9 @@
     }
 
     function updateMountains() {
-        // Keep mountains centered around player z
-        // Mountains are at fixed positions - they're far enough away to not need updating
+        if (mountainGroup) {
+            mountainGroup.position.z = skierGroup.position.z;
+        }
     }
 
     function updateHUD() {
@@ -1138,17 +1668,47 @@
             Math.floor(speed * 3.6) + ' km/h';
         document.getElementById('distance-display').textContent =
             Math.floor(distance) + 'm';
-        document.getElementById('score-display').textContent =
-            'Score: ' + Math.floor(score);
-        document.getElementById('multiplier-display').textContent =
-            multiplier > 1 ? 'x' + multiplier + ' MULTIPLIER' : '';
-        document.getElementById('gates-display').textContent =
-            'Gates: ' + gateCount;
 
         const mins = Math.floor(gameTime / 60);
-        const secs = Math.floor(gameTime % 60);
-        document.getElementById('timer-display').textContent =
-            mins + ':' + String(secs).padStart(2, '0');
+        const rawSecs = gameTime % 60;
+        const secs = Math.floor(rawSecs);
+
+        if (gameMode === 'olympic') {
+            // Precise timer for Olympic mode
+            const ms = Math.floor((rawSecs - secs) * 100);
+            document.getElementById('timer-display').textContent =
+                mins + ':' + String(secs).padStart(2, '0') + '.' + String(ms).padStart(2, '0');
+
+            const totalGates = STELVIO_COURSE.gatePositions.length;
+            document.getElementById('gates-display').textContent =
+                'Gates: ' + gateCount + '/' + totalGates + (missedGates > 0 ? '  MISSED: ' + missedGates : '');
+
+            // Section name
+            const secEl = document.getElementById('section-display');
+            if (sectionDisplayTimer > 0) {
+                secEl.textContent = currentSection;
+                secEl.style.opacity = Math.min(1, sectionDisplayTimer);
+            } else {
+                secEl.style.opacity = '0';
+            }
+
+            // Progress bar
+            const progress = Math.min(1, distance / STELVIO_COURSE.totalLength);
+            document.getElementById('progress-fill').style.width = (progress * 100) + '%';
+
+            // Split display
+            document.getElementById('split-display').textContent =
+                missedGates > 0 ? '+' + (missedGates * 2) + 's penalties' : 'Clean run!';
+        } else {
+            document.getElementById('timer-display').textContent =
+                mins + ':' + String(secs).padStart(2, '0');
+            document.getElementById('score-display').textContent =
+                'Score: ' + Math.floor(score);
+            document.getElementById('multiplier-display').textContent =
+                multiplier > 1 ? 'x' + multiplier + ' MULTIPLIER' : '';
+            document.getElementById('gates-display').textContent =
+                'Gates: ' + gateCount;
+        }
     }
 
     // --- MAIN LOOP ---
@@ -1165,6 +1725,7 @@
         checkGates();
         updateSnowParticles(delta);
         updateSprayParticles(delta);
+        updateMountains();
         updateHUD();
 
         renderer.render(scene, camera);
