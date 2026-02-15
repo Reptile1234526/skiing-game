@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alpine Descent - 3D Skiing Game</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; }
+        #game-container { width: 100vw; height: 100vh; position: relative; }
+        canvas { display: block; }
+
+        /* HUD */
+        #hud {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 10;
+        }
+        .hud-text {
+            color: #fff; text-shadow: 1px 1px 3px rgba(0,0,0,0.7);
+            font-weight: bold;
+        }
+        #speed-display {
+            position: absolute; bottom: 30px; left: 30px;
+            font-size: 28px;
+        }
+        #distance-display {
+            position: absolute; top: 20px; right: 30px;
+            font-size: 22px; text-align: right;
+        }
+        #score-display {
+            position: absolute; top: 60px; right: 30px;
+            font-size: 26px; text-align: right;
+        }
+        #multiplier-display {
+            position: absolute; top: 95px; right: 30px;
+            font-size: 18px; color: #ffdd44;
+        }
+        #gates-display {
+            position: absolute; top: 20px; left: 30px;
+            font-size: 20px;
+        }
+        #timer-display {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            font-size: 28px;
+        }
+
+        /* Start Screen */
+        #start-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(180deg, #1a3a5c 0%, #4a8ab5 40%, #e8e8e8 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; pointer-events: all;
+        }
+        #start-screen h1 {
+            font-size: 72px; color: #fff; text-shadow: 3px 3px 6px rgba(0,0,0,0.5);
+            margin-bottom: 10px; letter-spacing: 4px;
+        }
+        #start-screen h2 {
+            font-size: 24px; color: #ddeeff; margin-bottom: 40px; font-weight: normal;
+        }
+        #start-screen .controls-box {
+            background: rgba(0,0,0,0.3); border-radius: 12px; padding: 25px 40px;
+            color: #fff; font-size: 16px; line-height: 2; margin-bottom: 30px;
+            backdrop-filter: blur(5px);
+        }
+        #start-screen .controls-box kbd {
+            background: rgba(255,255,255,0.2); border-radius: 4px; padding: 2px 8px;
+            font-family: monospace; font-size: 14px;
+        }
+        #start-btn {
+            font-size: 24px; padding: 15px 50px; border: none; border-radius: 8px;
+            background: #e84040; color: #fff; cursor: pointer; pointer-events: all;
+            font-weight: bold; letter-spacing: 2px; transition: transform 0.1s;
+        }
+        #start-btn:hover { transform: scale(1.05); background: #ff5050; }
+
+        /* Game Over Screen */
+        #gameover-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6); display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; pointer-events: all;
+        }
+        #gameover-screen h1 {
+            font-size: 56px; color: #ff4444; text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+        }
+        #gameover-screen .stats {
+            color: #fff; font-size: 22px; line-height: 2; text-align: center;
+            margin-bottom: 30px;
+        }
+        #restart-btn {
+            font-size: 22px; padding: 12px 40px; border: none; border-radius: 8px;
+            background: #4488cc; color: #fff; cursor: pointer; pointer-events: all;
+            font-weight: bold; letter-spacing: 1px;
+        }
+        #restart-btn:hover { background: #5599dd; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="hud">
+            <div id="speed-display" class="hud-text"></div>
+            <div id="distance-display" class="hud-text"></div>
+            <div id="score-display" class="hud-text"></div>
+            <div id="multiplier-display" class="hud-text"></div>
+            <div id="gates-display" class="hud-text"></div>
+            <div id="timer-display" class="hud-text"></div>
+        </div>
+
+        <div id="start-screen">
+            <h1>ALPINE DESCENT</h1>
+            <h2>Downhill Skiing Challenge</h2>
+            <div class="controls-box">
+                <kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> &mdash; Steer<br>
+                <kbd>W</kbd> or <kbd>&uarr;</kbd> &mdash; Tuck (speed up)<br>
+                <kbd>S</kbd> or <kbd>&darr;</kbd> &mdash; Snowplow (brake)<br>
+                <kbd>Space</kbd> &mdash; Jump<br>
+                <kbd>Mouse</kbd> &mdash; Steer (horizontal)
+            </div>
+            <button id="start-btn">START RUN</button>
+        </div>
+
+        <div id="gameover-screen">
+            <h1>WIPEOUT!</h1>
+            <div class="stats">
+                <div>Distance: <span id="final-distance">0</span>m</div>
+                <div>Score: <span id="final-score">0</span></div>
+                <div>Gates: <span id="final-gates">0</span></div>
+                <div>Top Speed: <span id="final-speed">0</span> km/h</div>
+                <div>Time: <span id="final-time">0:00</span></div>
+            </div>
+            <button id="restart-btn">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+    // ================================================================
+    // ALPINE DESCENT - 3D Skiing Game
+    // ================================================================
+
+    // --- GLOBALS ---
+    let scene, camera, renderer, clock;
+    let gameRunning = false;
+    let skier, skierGroup;
+    let terrainChunks = [];
+    let obstacles = [];
+    let gates = [];
+    let snowParticles, sprayParticles;
+
+    // Game state
+    let speed = 0;
+    let maxSpeed = 0;
+    let steerAngle = 0;
+    let distance = 0;
+    let score = 0;
+    let multiplier = 1;
+    let multiplierTimer = 0;
+    let gateCount = 0;
+    let gameTime = 0;
+    let isJumping = false;
+    let jumpVelocity = 0;
+    let skierY = 0;
+
+    // Controls
+    const keys = {};
+    let mouseX = 0;
+
+    // Constants
+    const SLOPE_ANGLE = 0.45; // radians (~25 degrees)
+    const BASE_SPEED = 18;
+    const MAX_SPEED_CAP = 80;
+    const TUCK_ACCEL = 12;
+    const BRAKE_DECEL = 25;
+    const DRAG = 2.5;
+    const STEER_SPEED = 3.0;
+    const STEER_RETURN = 4.0;
+    const JUMP_FORCE = 12;
+    const GRAVITY = 30;
+    const TERRAIN_WIDTH = 60;
+    const CHUNK_DEPTH = 80;
+    const VISIBLE_CHUNKS = 6;
+    const OBSTACLE_DENSITY = 0.015;
+    const GATE_INTERVAL = 120; // distance between gates
+
+    // --- INIT ---
+    function init() {
+        const container = document.getElementById('game-container');
+
+        // Scene
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0xd0e8f5, 80, 300);
+
+        // Camera
+        camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 500);
+        camera.position.set(0, 8, -12);
+        camera.lookAt(0, 0, 20);
+
+        // Renderer
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambient = new THREE.AmbientLight(0x8899bb, 0.6);
+        scene.add(ambient);
+
+        const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+        sun.position.set(30, 50, -20);
+        sun.castShadow = true;
+        sun.shadow.mapSize.width = 2048;
+        sun.shadow.mapSize.height = 2048;
+        sun.shadow.camera.near = 1;
+        sun.shadow.camera.far = 200;
+        sun.shadow.camera.left = -60;
+        sun.shadow.camera.right = 60;
+        sun.shadow.camera.top = 60;
+        sun.shadow.camera.bottom = -60;
+        scene.add(sun);
+
+        // Hemisphere light for sky/ground color bounce
+        const hemi = new THREE.HemisphereLight(0x88bbee, 0xddeeff, 0.4);
+        scene.add(hemi);
+
+        clock = new THREE.Clock();
+
+        // Create skier
+        createSkier();
+
+        // Create snow particles
+        createSnowParticles();
+        createSprayParticles();
+
+        // Create distant mountains backdrop
+        createMountains();
+
+        // Events
+        window.addEventListener('resize', onResize);
+        window.addEventListener('keydown', e => { keys[e.code] = true; });
+        window.addEventListener('keyup', e => { keys[e.code] = false; });
+        window.addEventListener('mousemove', e => {
+            mouseX = (e.clientX / window.innerWidth - 0.5) * 2; // -1 to 1
+        });
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+    }
+
+    // --- SKIER MODEL ---
+    function createSkier() {
+        skierGroup = new THREE.Group();
+
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2244aa, roughness: 0.6 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xddaa88, roughness: 0.8 });
+        const skiMat = new THREE.MeshStandardMaterial({ color: 0xcc2222, metalness: 0.3, roughness: 0.4 });
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.6 });
+        const bootMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.8 });
+        const helmetMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.3 });
+        const goggleMat = new THREE.MeshStandardMaterial({ color: 0xff6600, metalness: 0.5, roughness: 0.1 });
+
+        // Torso
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.35), bodyMat);
+        torso.position.y = 1.3;
+        torso.castShadow = true;
+        skierGroup.add(torso);
+
+        // Head
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), skinMat);
+        head.position.y = 1.9;
+        head.castShadow = true;
+        skierGroup.add(head);
+
+        // Helmet
+        const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), helmetMat);
+        helmet.position.y = 1.95;
+        helmet.scale.set(1, 0.85, 1);
+        skierGroup.add(helmet);
+
+        // Goggles
+        const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 0.1), goggleMat);
+        goggles.position.set(0, 1.88, -0.18);
+        skierGroup.add(goggles);
+
+        // Legs
+        [-0.15, 0.15].forEach(x => {
+            const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.2), pantsMat);
+            upperLeg.position.set(x, 0.75, 0);
+            upperLeg.castShadow = true;
+            skierGroup.add(upperLeg);
+
+            const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.18), pantsMat);
+            lowerLeg.position.set(x, 0.35, 0.05);
+            lowerLeg.castShadow = true;
+            skierGroup.add(lowerLeg);
+
+            // Boots
+            const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.3), bootMat);
+            boot.position.set(x, 0.12, 0.05);
+            skierGroup.add(boot);
+        });
+
+        // Arms
+        [-0.4, 0.4].forEach(x => {
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), bodyMat);
+            arm.position.set(x, 1.15, 0.05);
+            arm.rotation.x = 0.4;
+            arm.castShadow = true;
+            skierGroup.add(arm);
+        });
+
+        // Skis
+        [-0.15, 0.15].forEach(x => {
+            const ski = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 2.0), skiMat);
+            ski.position.set(x, 0.02, 0.2);
+            ski.castShadow = true;
+            ski.receiveShadow = true;
+            skierGroup.add(ski);
+        });
+
+        // Poles
+        [-0.45, 0.45].forEach(x => {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 4), poleMat);
+            pole.position.set(x, 0.7, 0.2);
+            pole.rotation.x = 0.3;
+            skierGroup.add(pole);
+
+            // Basket
+            const basket = new THREE.Mesh(new THREE.CircleGeometry(0.04, 6), poleMat);
+            basket.position.set(x, 0.15, 0.4);
+            basket.rotation.x = -Math.PI / 2;
+            skierGroup.add(basket);
+        });
+
+        // Lean the skier forward slightly for skiing posture
+        skierGroup.rotation.x = 0.15;
+
+        scene.add(skierGroup);
+    }
+
+    // --- TERRAIN ---
+    const snowMat = new THREE.MeshStandardMaterial({
+        color: 0xf0f0f5,
+        roughness: 0.85,
+        metalness: 0.05,
+    });
+    const snowMatShaded = new THREE.MeshStandardMaterial({
+        color: 0xd8dce5,
+        roughness: 0.9,
+        metalness: 0.02,
+    });
+
+    function createTerrainChunk(zStart) {
+        const segW = 40, segD = 40;
+        const geo = new THREE.PlaneGeometry(TERRAIN_WIDTH, CHUNK_DEPTH, segW, segD);
+        geo.rotateX(-Math.PI / 2);
+
+        const positions = geo.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            const x = positions.getX(i);
+            const z = positions.getZ(i);
+            // Gentle terrain undulation
+            const worldZ = z + zStart;
+            let y = 0;
+            y += Math.sin(x * 0.08 + worldZ * 0.03) * 0.8;
+            y += Math.sin(x * 0.15 + worldZ * 0.07) * 0.4;
+            y += Math.cos(x * 0.04 + worldZ * 0.02) * 1.2;
+            // Slight valley in center to guide player
+            y += Math.abs(x) * 0.02;
+            positions.setY(i, y);
+        }
+        geo.computeVertexNormals();
+
+        // Alternate materials for visual variety
+        const mat = (Math.floor(zStart / CHUNK_DEPTH) % 2 === 0) ? snowMat : snowMatShaded;
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(0, 0, zStart);
+        mesh.receiveShadow = true;
+
+        // Apply slope rotation around X
+        // Instead of rotating the mesh, we tilt the whole world so "downhill" is +Z
+        // The slope is visual - we handle speed via game logic
+
+        scene.add(mesh);
+
+        const chunk = {
+            mesh: mesh,
+            zStart: zStart,
+            obstacles: [],
+            gateObj: null
+        };
+
+        // Spawn obstacles on this chunk
+        spawnObstacles(chunk);
+
+        // Check if a gate should appear
+        const chunkMidZ = zStart;
+        const gateZMod = chunkMidZ % GATE_INTERVAL;
+        if (gateZMod >= 0 && gateZMod < CHUNK_DEPTH && chunkMidZ > 50) {
+            spawnGate(chunk, zStart + CHUNK_DEPTH * 0.5);
+        }
+
+        return chunk;
+    }
+
+    function spawnObstacles(chunk) {
+        const count = Math.floor(TERRAIN_WIDTH * CHUNK_DEPTH * OBSTACLE_DENSITY);
+        for (let i = 0; i < count; i++) {
+            const x = (Math.random() - 0.5) * (TERRAIN_WIDTH - 6);
+            const z = chunk.zStart + Math.random() * CHUNK_DEPTH;
+
+            // Don't place obstacles too close to center (give player a corridor)
+            if (Math.abs(x) < 2.5 && Math.random() > 0.3) continue;
+
+            if (Math.random() < 0.6) {
+                createTree(chunk, x, z);
+            } else {
+                createRock(chunk, x, z);
+            }
+        }
+    }
+
+    function createTree(chunk, x, z) {
+        const group = new THREE.Group();
+        const height = 2.5 + Math.random() * 3;
+        const trunkH = height * 0.3;
+        const crownH = height * 0.7;
+
+        // Trunk
+        const trunkGeo = new THREE.CylinderGeometry(0.1, 0.15, trunkH, 6);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.9 });
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = trunkH / 2;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        // Crown layers (2-3 cones stacked)
+        const layers = 2 + Math.floor(Math.random() * 2);
+        const treeMat = new THREE.MeshStandardMaterial({ color: 0x1a5c2a, roughness: 0.8 });
+        for (let l = 0; l < layers; l++) {
+            const f = l / layers;
+            const radius = (1.2 - f * 0.4) * (0.8 + Math.random() * 0.4);
+            const coneH = crownH / layers * 1.3;
+            const coneGeo = new THREE.ConeGeometry(radius, coneH, 7);
+            const cone = new THREE.Mesh(coneGeo, treeMat);
+            cone.position.y = trunkH + f * crownH * 0.7 + coneH * 0.4;
+            cone.castShadow = true;
+            group.add(cone);
+        }
+
+        // Snow caps on tree
+        const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xeeeef5, roughness: 0.9 });
+        const capGeo = new THREE.ConeGeometry(0.8, 0.3, 7);
+        const cap = new THREE.Mesh(capGeo, snowCapMat);
+        cap.position.y = trunkH + crownH * 0.65;
+        group.add(cap);
+
+        group.position.set(x, getTerrainY(x, z), z);
+        scene.add(group);
+
+        chunk.obstacles.push({
+            group: group,
+            x: x, z: z,
+            radius: 0.5,
+            type: 'tree'
+        });
+        obstacles.push(chunk.obstacles[chunk.obstacles.length - 1]);
+    }
+
+    function createRock(chunk, x, z) {
+        const size = 0.5 + Math.random() * 1.0;
+        const geo = new THREE.IcosahedronGeometry(size, 0);
+        const mat = new THREE.MeshStandardMaterial({
+            color: 0x666670,
+            roughness: 0.9,
+            metalness: 0.1
+        });
+        const rock = new THREE.Mesh(geo, mat);
+        rock.position.set(x, getTerrainY(x, z) + size * 0.3, z);
+        rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        rock.scale.y = 0.6;
+        rock.castShadow = true;
+        scene.add(rock);
+
+        const group = new THREE.Group();
+        group.add(rock);
+        // Reset rock position relative to group
+        rock.position.set(0, size * 0.3, 0);
+        group.position.set(x, getTerrainY(x, z), z);
+        scene.add(group);
+        scene.remove(rock); // was added before grouping
+
+        chunk.obstacles.push({
+            group: group,
+            x: x, z: z,
+            radius: size * 0.7,
+            type: 'rock'
+        });
+        obstacles.push(chunk.obstacles[chunk.obstacles.length - 1]);
+    }
+
+    function spawnGate(chunk, z) {
+        const gateWidth = 5 + Math.random() * 3;
+        const gateX = (Math.random() - 0.5) * 10;
+        const group = new THREE.Group();
+
+        // Left pole (red)
+        const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8);
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xdd2222, roughness: 0.5 });
+        const blueMat = new THREE.MeshStandardMaterial({ color: 0x2244dd, roughness: 0.5 });
+
+        const leftPole = new THREE.Mesh(poleGeo, redMat);
+        leftPole.position.set(-gateWidth / 2, 1.25, 0);
+        leftPole.castShadow = true;
+        group.add(leftPole);
+
+        const rightPole = new THREE.Mesh(poleGeo, blueMat);
+        rightPole.position.set(gateWidth / 2, 1.25, 0);
+        rightPole.castShadow = true;
+        group.add(rightPole);
+
+        // Banner between poles
+        const bannerGeo = new THREE.PlaneGeometry(gateWidth, 0.4);
+        const bannerMat = new THREE.MeshStandardMaterial({
+            color: 0xffcc00,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.8
+        });
+        const banner = new THREE.Mesh(bannerGeo, bannerMat);
+        banner.position.y = 2.3;
+        group.add(banner);
+
+        group.position.set(gateX, getTerrainY(gateX, z), z);
+        scene.add(group);
+
+        const gate = {
+            group: group,
+            x: gateX,
+            z: z,
+            width: gateWidth,
+            passed: false
+        };
+        chunk.gateObj = gate;
+        gates.push(gate);
+    }
+
+    function getTerrainY(x, z) {
+        let y = 0;
+        y += Math.sin(x * 0.08 + z * 0.03) * 0.8;
+        y += Math.sin(x * 0.15 + z * 0.07) * 0.4;
+        y += Math.cos(x * 0.04 + z * 0.02) * 1.2;
+        y += Math.abs(x) * 0.02;
+        return y;
+    }
+
+    // --- SNOW PARTICLES ---
+    function createSnowParticles() {
+        const count = 2000;
+        const geo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        const velocities = new Float32Array(count * 3);
+
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 100;
+            positions[i * 3 + 1] = Math.random() * 40;
+            positions[i * 3 + 2] = Math.random() * 100;
+            velocities[i * 3] = (Math.random() - 0.5) * 1;
+            velocities[i * 3 + 1] = -1 - Math.random() * 2;
+            velocities[i * 3 + 2] = Math.random() * 0.5;
+        }
+
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.userData = { velocities: velocities };
+
+        const mat = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.15,
+            transparent: true,
+            opacity: 0.7,
+            depthWrite: false
+        });
+
+        snowParticles = new THREE.Points(geo, mat);
+        scene.add(snowParticles);
+    }
+
+    function createSprayParticles() {
+        const count = 200;
+        const geo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        const velocities = new Float32Array(count * 3);
+        const lifetimes = new Float32Array(count);
+
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = 0;
+            positions[i * 3 + 1] = -10; // hidden below
+            positions[i * 3 + 2] = 0;
+            lifetimes[i] = 0;
+        }
+
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.userData = { velocities: velocities, lifetimes: lifetimes, nextIdx: 0 };
+
+        const mat = new THREE.PointsMaterial({
+            color: 0xeeeeff,
+            size: 0.2,
+            transparent: true,
+            opacity: 0.5,
+            depthWrite: false
+        });
+
+        sprayParticles = new THREE.Points(geo, mat);
+        scene.add(sprayParticles);
+    }
+
+    // --- MOUNTAINS BACKDROP ---
+    function createMountains() {
+        const mtMat = new THREE.MeshStandardMaterial({ color: 0x8899aa, roughness: 0.95 });
+        const snowPeakMat = new THREE.MeshStandardMaterial({ color: 0xe8e8f0, roughness: 0.9 });
+
+        for (let i = 0; i < 12; i++) {
+            const angle = (i / 12) * Math.PI * 2;
+            const dist = 200 + Math.random() * 80;
+            const h = 30 + Math.random() * 50;
+            const w = 40 + Math.random() * 30;
+
+            const mtGeo = new THREE.ConeGeometry(w, h, 5);
+            const mt = new THREE.Mesh(mtGeo, mtMat);
+            mt.position.set(Math.cos(angle) * dist, h * 0.3, Math.sin(angle) * dist + 150);
+            scene.add(mt);
+
+            // Snow peak
+            const peakGeo = new THREE.ConeGeometry(w * 0.4, h * 0.3, 5);
+            const peak = new THREE.Mesh(peakGeo, snowPeakMat);
+            peak.position.set(mt.position.x, h * 0.7, mt.position.z);
+            scene.add(peak);
+        }
+    }
+
+    // --- GAME LOGIC ---
+    function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('gameover-screen').style.display = 'none';
+
+        // Reset state
+        speed = BASE_SPEED;
+        maxSpeed = 0;
+        steerAngle = 0;
+        distance = 0;
+        score = 0;
+        multiplier = 1;
+        multiplierTimer = 0;
+        gateCount = 0;
+        gameTime = 0;
+        isJumping = false;
+        jumpVelocity = 0;
+        skierY = 0;
+
+        // Clear old terrain/obstacles
+        terrainChunks.forEach(c => {
+            scene.remove(c.mesh);
+            c.obstacles.forEach(o => scene.remove(o.group));
+            if (c.gateObj) scene.remove(c.gateObj.group);
+        });
+        terrainChunks = [];
+        obstacles = [];
+        gates = [];
+
+        // Reset skier position
+        skierGroup.position.set(0, 0, 0);
+        skierGroup.rotation.y = 0;
+
+        // Generate initial terrain
+        for (let i = -1; i < VISIBLE_CHUNKS; i++) {
+            terrainChunks.push(createTerrainChunk(i * CHUNK_DEPTH));
+        }
+
+        clock.start();
+        gameRunning = true;
+        animate();
+    }
+
+    function gameOver() {
+        gameRunning = false;
+        document.getElementById('gameover-screen').style.display = 'flex';
+        document.getElementById('final-distance').textContent = Math.floor(distance);
+        document.getElementById('final-score').textContent = Math.floor(score);
+        document.getElementById('final-gates').textContent = gateCount;
+        document.getElementById('final-speed').textContent = Math.floor(maxSpeed * 3.6);
+        const mins = Math.floor(gameTime / 60);
+        const secs = Math.floor(gameTime % 60);
+        document.getElementById('final-time').textContent = mins + ':' + String(secs).padStart(2, '0');
+    }
+
+    // --- UPDATE ---
+    function updateSkier(delta) {
+        // Steering
+        let steerInput = 0;
+        if (keys['KeyA'] || keys['ArrowLeft']) steerInput -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) steerInput += 1;
+
+        // Mouse steering (blend with keyboard)
+        if (steerInput === 0) {
+            steerInput += mouseX * 0.8;
+        }
+
+        if (steerInput !== 0) {
+            steerAngle += steerInput * STEER_SPEED * delta;
+            steerAngle = Math.max(-1.2, Math.min(1.2, steerAngle));
+        } else {
+            // Return to center
+            if (Math.abs(steerAngle) > 0.01) {
+                steerAngle -= Math.sign(steerAngle) * STEER_RETURN * delta;
+            } else {
+                steerAngle = 0;
+            }
+        }
+
+        // Speed control
+        if (keys['KeyW'] || keys['ArrowUp']) {
+            speed += TUCK_ACCEL * delta;
+        } else if (keys['KeyS'] || keys['ArrowDown']) {
+            speed -= BRAKE_DECEL * delta;
+        }
+
+        // Gravity acceleration on slope
+        speed += Math.sin(SLOPE_ANGLE) * 15 * delta;
+
+        // Drag
+        speed -= speed * DRAG * 0.01;
+
+        // Clamp
+        speed = Math.max(3, Math.min(MAX_SPEED_CAP, speed));
+        if (speed > maxSpeed) maxSpeed = speed;
+
+        // Jump
+        if ((keys['Space']) && !isJumping) {
+            isJumping = true;
+            jumpVelocity = JUMP_FORCE;
+        }
+        if (isJumping) {
+            skierY += jumpVelocity * delta;
+            jumpVelocity -= GRAVITY * delta;
+            if (skierY <= 0) {
+                skierY = 0;
+                isJumping = false;
+                jumpVelocity = 0;
+            }
+        }
+
+        // Move skier
+        const moveZ = speed * delta;
+        const moveX = steerAngle * speed * 0.08 * delta;
+        distance += moveZ;
+
+        skierGroup.position.z += moveZ;
+        skierGroup.position.x += moveX;
+
+        // Clamp X to terrain bounds
+        const halfW = TERRAIN_WIDTH / 2 - 2;
+        skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
+
+        // Terrain following
+        const terrainY = getTerrainY(skierGroup.position.x, skierGroup.position.z);
+        skierGroup.position.y = terrainY + skierY;
+
+        // Skier lean animation
+        skierGroup.rotation.y = -steerAngle * 0.3;
+        skierGroup.rotation.z = steerAngle * 0.2;
+
+        // Score from distance
+        score += moveZ * multiplier * 0.5;
+
+        // Multiplier decay
+        if (multiplierTimer > 0) {
+            multiplierTimer -= delta;
+            if (multiplierTimer <= 0) {
+                multiplier = Math.max(1, multiplier - 1);
+                multiplierTimer = 0;
+            }
+        }
+
+        gameTime += delta;
+    }
+
+    function updateCamera(delta) {
+        // Third-person follow
+        const targetX = skierGroup.position.x * 0.7;
+        const targetY = skierGroup.position.y + 6 + speed * 0.04;
+        const targetZ = skierGroup.position.z - 10 - speed * 0.08;
+
+        camera.position.x += (targetX - camera.position.x) * 3 * delta;
+        camera.position.y += (targetY - camera.position.y) * 3 * delta;
+        camera.position.z += (targetZ - camera.position.z) * 4 * delta;
+
+        // Look ahead of skier
+        const lookTarget = new THREE.Vector3(
+            skierGroup.position.x * 0.3,
+            skierGroup.position.y + 1,
+            skierGroup.position.z + 15
+        );
+        camera.lookAt(lookTarget);
+
+        // Update sun shadow camera to follow player
+        const sun = scene.children.find(c => c.isDirectionalLight);
+        if (sun) {
+            sun.position.set(
+                skierGroup.position.x + 30,
+                50,
+                skierGroup.position.z - 20
+            );
+            sun.target.position.set(skierGroup.position.x, 0, skierGroup.position.z + 20);
+            sun.target.updateMatrixWorld();
+        }
+    }
+
+    function updateTerrain() {
+        const playerZ = skierGroup.position.z;
+
+        // Remove chunks far behind
+        while (terrainChunks.length > 0 && terrainChunks[0].zStart + CHUNK_DEPTH < playerZ - CHUNK_DEPTH) {
+            const old = terrainChunks.shift();
+            scene.remove(old.mesh);
+            old.obstacles.forEach(o => {
+                scene.remove(o.group);
+                const idx = obstacles.indexOf(o);
+                if (idx >= 0) obstacles.splice(idx, 1);
+            });
+            if (old.gateObj) {
+                scene.remove(old.gateObj.group);
+                const idx = gates.indexOf(old.gateObj);
+                if (idx >= 0) gates.splice(idx, 1);
+            }
+        }
+
+        // Add chunks ahead
+        const lastChunk = terrainChunks[terrainChunks.length - 1];
+        const neededZ = playerZ + CHUNK_DEPTH * VISIBLE_CHUNKS;
+        if (lastChunk.zStart + CHUNK_DEPTH < neededZ) {
+            terrainChunks.push(createTerrainChunk(lastChunk.zStart + CHUNK_DEPTH));
+        }
+    }
+
+    function checkCollisions() {
+        if (isJumping && skierY > 1.0) return; // Can jump over obstacles
+
+        const sx = skierGroup.position.x;
+        const sz = skierGroup.position.z;
+        const skierRadius = 0.5;
+
+        for (let i = 0; i < obstacles.length; i++) {
+            const o = obstacles[i];
+            const dx = sx - o.x;
+            const dz = sz - o.z;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist < skierRadius + o.radius) {
+                gameOver();
+                return;
+            }
+        }
+    }
+
+    function checkGates() {
+        const sx = skierGroup.position.x;
+        const sz = skierGroup.position.z;
+
+        for (const gate of gates) {
+            if (gate.passed) continue;
+            // Check if skier crossed the gate z-line
+            if (sz > gate.z - 1 && sz < gate.z + 2) {
+                const relX = sx - gate.x;
+                if (Math.abs(relX) < gate.width / 2) {
+                    // Passed through gate!
+                    gate.passed = true;
+                    gateCount++;
+                    multiplier = Math.min(10, multiplier + 1);
+                    multiplierTimer = 5; // 5 seconds to maintain multiplier
+                    score += 100 * multiplier;
+
+                    // Visual feedback - flash the banner
+                    const banner = gate.group.children[2];
+                    if (banner) {
+                        banner.material = new THREE.MeshStandardMaterial({
+                            color: 0x00ff44,
+                            side: THREE.DoubleSide,
+                            transparent: true,
+                            opacity: 0.9,
+                            emissive: 0x00ff44,
+                            emissiveIntensity: 0.5
+                        });
+                    }
+                } else if (sz > gate.z + 2) {
+                    // Missed the gate
+                    gate.passed = true;
+                    multiplier = 1;
+                    multiplierTimer = 0;
+                }
+            }
+        }
+    }
+
+    function updateSnowParticles(delta) {
+        const positions = snowParticles.geometry.attributes.position;
+        const velocities = snowParticles.geometry.userData.velocities;
+        const pz = skierGroup.position.z;
+
+        for (let i = 0; i < positions.count; i++) {
+            let x = positions.getX(i);
+            let y = positions.getY(i);
+            let z = positions.getZ(i);
+
+            x += velocities[i * 3] * delta;
+            y += velocities[i * 3 + 1] * delta;
+            z += velocities[i * 3 + 2] * delta;
+
+            // Recycle if below ground or too far
+            if (y < -1 || z < pz - 30) {
+                x = skierGroup.position.x + (Math.random() - 0.5) * 80;
+                y = 10 + Math.random() * 30;
+                z = pz + Math.random() * 80;
+            }
+
+            positions.setXYZ(i, x, y, z);
+        }
+        positions.needsUpdate = true;
+    }
+
+    function updateSprayParticles(delta) {
+        const positions = sprayParticles.geometry.attributes.position;
+        const velocities = sprayParticles.geometry.userData.velocities;
+        const lifetimes = sprayParticles.geometry.userData.lifetimes;
+        const data = sprayParticles.geometry.userData;
+
+        // Emit new particles from skier
+        if (!isJumping && speed > 8) {
+            const emitCount = Math.floor(speed * 0.3);
+            for (let e = 0; e < emitCount; e++) {
+                const idx = data.nextIdx;
+                data.nextIdx = (data.nextIdx + 1) % (positions.count);
+
+                positions.setXYZ(idx,
+                    skierGroup.position.x + (Math.random() - 0.5) * 0.5,
+                    skierGroup.position.y + 0.1,
+                    skierGroup.position.z - 0.8
+                );
+                velocities[idx * 3] = (Math.random() - 0.5) * 3 + steerAngle * 2;
+                velocities[idx * 3 + 1] = 1 + Math.random() * 2;
+                velocities[idx * 3 + 2] = -speed * 0.2 - Math.random() * 2;
+                lifetimes[idx] = 0.5 + Math.random() * 0.5;
+            }
+        }
+
+        // Update existing
+        for (let i = 0; i < positions.count; i++) {
+            if (lifetimes[i] <= 0) continue;
+            lifetimes[i] -= delta;
+
+            let x = positions.getX(i);
+            let y = positions.getY(i);
+            let z = positions.getZ(i);
+
+            x += velocities[i * 3] * delta;
+            y += velocities[i * 3 + 1] * delta;
+            z += velocities[i * 3 + 2] * delta;
+
+            velocities[i * 3 + 1] -= 8 * delta; // gravity
+
+            if (lifetimes[i] <= 0) {
+                y = -10; // hide
+            }
+
+            positions.setXYZ(i, x, y, z);
+        }
+        positions.needsUpdate = true;
+    }
+
+    function updateMountains() {
+        // Keep mountains centered around player z
+        // Mountains are at fixed positions - they're far enough away to not need updating
+    }
+
+    function updateHUD() {
+        document.getElementById('speed-display').textContent =
+            Math.floor(speed * 3.6) + ' km/h';
+        document.getElementById('distance-display').textContent =
+            Math.floor(distance) + 'm';
+        document.getElementById('score-display').textContent =
+            'Score: ' + Math.floor(score);
+        document.getElementById('multiplier-display').textContent =
+            multiplier > 1 ? 'x' + multiplier + ' MULTIPLIER' : '';
+        document.getElementById('gates-display').textContent =
+            'Gates: ' + gateCount;
+
+        const mins = Math.floor(gameTime / 60);
+        const secs = Math.floor(gameTime % 60);
+        document.getElementById('timer-display').textContent =
+            mins + ':' + String(secs).padStart(2, '0');
+    }
+
+    // --- MAIN LOOP ---
+    function animate() {
+        if (!gameRunning) return;
+        requestAnimationFrame(animate);
+
+        const delta = Math.min(clock.getDelta(), 0.05);
+
+        updateSkier(delta);
+        updateCamera(delta);
+        updateTerrain();
+        checkCollisions();
+        checkGates();
+        updateSnowParticles(delta);
+        updateSprayParticles(delta);
+        updateHUD();
+
+        renderer.render(scene, camera);
+    }
+
+    function onResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // --- START ---
+    init();
+
+    </script>
+</body>
+</html>
