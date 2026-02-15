@@ -713,6 +713,7 @@
         });
 
         snowParticles = new THREE.Points(geo, mat);
+        snowParticles.frustumCulled = false;
         scene.add(snowParticles);
     }
 
@@ -734,14 +735,15 @@
         geo.userData = { velocities: velocities, lifetimes: lifetimes, nextIdx: 0 };
 
         const mat = new THREE.PointsMaterial({
-            color: 0xeeeeff,
-            size: 0.2,
+            color: 0xffffff,
+            size: 0.4,
             transparent: true,
-            opacity: 0.5,
+            opacity: 0.6,
             depthWrite: false
         });
 
         sprayParticles = new THREE.Points(geo, mat);
+        sprayParticles.frustumCulled = false;
         scene.add(sprayParticles);
     }
 
@@ -911,8 +913,56 @@
         const finishCX = getOlympicCurveX(finishLineZ);
         createFinishLine(finishLineZ, finishCX);
 
-        // --- BLUE COURSE DYE LINES — flat horizontal strips along both edges ---
-        // Blue dye lines are painted directly onto terrain — see createOlympicChunk
+        // --- BLUE COURSE DYE LINES — continuous strips along both edges ---
+        const blueLineMat = new THREE.MeshStandardMaterial({
+            color: 0x5599ee, roughness: 0.7, side: THREE.DoubleSide
+        });
+        const LINE_STEP = 0.5;
+        const LINE_W = 0.6;
+
+        course.sections.forEach(sec => {
+            const halfW = sec.width / 2;
+            const secLen = sec.zEnd - sec.zStart;
+            const steps = Math.ceil(secLen / LINE_STEP);
+
+            [-1, 1].forEach(side => {
+                const positions = [];
+                const indices = [];
+
+                for (let i = 0; i <= steps; i++) {
+                    const z = sec.zStart + (i / steps) * secLen;
+                    const cx = getOlympicCurveX(z);
+                    const centerX = cx + side * (halfW - 0.5);
+                    // Sample multiple points to find the highest terrain under the line
+                    let maxY = -Infinity;
+                    for (let dx = -LINE_W; dx <= LINE_W; dx += 0.2) {
+                        maxY = Math.max(maxY, getOlympicTerrainY(centerX + dx, z));
+                    }
+                    // Also check slightly ahead and behind
+                    for (let dx = -LINE_W; dx <= LINE_W; dx += 0.3) {
+                        maxY = Math.max(maxY, getOlympicTerrainY(centerX + dx, z - 0.25));
+                        maxY = Math.max(maxY, getOlympicTerrainY(centerX + dx, z + 0.25));
+                    }
+                    const y = maxY + 0.4;
+
+                    positions.push(centerX - LINE_W, y, z);
+                    positions.push(centerX + LINE_W, y, z);
+
+                    if (i < steps) {
+                        const vi = i * 2;
+                        indices.push(vi, vi + 1, vi + 2);
+                        indices.push(vi + 1, vi + 3, vi + 2);
+                    }
+                }
+
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geo.setIndex(indices);
+                geo.computeVertexNormals();
+                const mesh = new THREE.Mesh(geo, blueLineMat);
+                scene.add(mesh);
+            });
+        });
 
         // --- SAFETY NETTING — continuous ribbon mesh along both sides ---
         const netFabricMat = new THREE.MeshStandardMaterial({
@@ -986,7 +1036,8 @@
             });
         });
 
-        // Trees along course edges, denser in forest
+        // Trees along course edges — always outside the safety fence
+        const FENCE_OFFSET = 3; // must match NET_OFFSET
         course.sections.forEach(sec => {
             const treeDensity = sec.trees ? 0.025 : 0.008;
             const sectionLen = sec.zEnd - sec.zStart;
@@ -995,16 +1046,9 @@
                 const z = sec.zStart + Math.random() * sectionLen;
                 const halfW = sec.width / 2;
                 const cx = getOlympicCurveX(z);
-                let x;
-                if (sec.trees) {
-                    // Forest: trees close but leave corridor
-                    const relX = (Math.random() - 0.5) * sec.width * 1.3;
-                    if (Math.abs(relX) < 3.5) continue;
-                    x = cx + relX;
-                } else {
-                    // Edge trees beyond course boundary
-                    x = cx + (Math.random() > 0.5 ? 1 : -1) * (halfW + 1 + Math.random() * halfW * 0.5);
-                }
+                const minDist = halfW + FENCE_OFFSET + 1.5; // beyond fence + buffer
+                const spread = sec.trees ? halfW * 0.8 : halfW * 0.5;
+                const x = cx + (Math.random() > 0.5 ? 1 : -1) * (minDist + Math.random() * spread);
                 createOlympicTree(x, z);
             }
         });
@@ -1491,7 +1535,7 @@
             const cx = getOlympicCurveX(skierGroup.position.z);
             const sec = STELVIO_COURSE.sections.find(s => skierGroup.position.z >= s.zStart && skierGroup.position.z < s.zEnd)
                 || STELVIO_COURSE.sections[STELVIO_COURSE.sections.length - 1];
-            const halfW = sec.width / 2 + 2;
+            const halfW = sec.width / 2 + 3; // allow skier to reach the safety fence
             skierGroup.position.x = Math.max(cx - halfW, Math.min(cx + halfW, skierGroup.position.x));
         } else {
             const halfW = TERRAIN_WIDTH / 2 - 2;
@@ -1691,6 +1735,20 @@
                 return;
             }
         }
+
+        // Safety fence collision (olympic mode)
+        if (gameMode === 'olympic') {
+            const cx = getOlympicCurveX(sz);
+            const sec = STELVIO_COURSE.sections.find(s => sz >= s.zStart && sz < s.zEnd)
+                || STELVIO_COURSE.sections[STELVIO_COURSE.sections.length - 1];
+            const halfW = sec.width / 2;
+            const fenceDist = halfW + 3; // NET_OFFSET = 3
+            const relX = sx - cx;
+            if (Math.abs(relX) >= fenceDist - 0.3) {
+                gameOver(false);
+                return;
+            }
+        }
     }
 
     function checkGates() {
@@ -1785,10 +1843,11 @@
             y += velocities[i * 3 + 1] * delta;
             z += velocities[i * 3 + 2] * delta;
 
-            // Recycle if below ground or too far
-            if (y < -1 || z < pz - 30) {
+            // Recycle if below skier or too far behind
+            const skierY = skierGroup.position.y;
+            if (y < skierY - 5 || z < pz - 30 || z > pz + 100) {
                 x = skierGroup.position.x + (Math.random() - 0.5) * 80;
-                y = 10 + Math.random() * 30;
+                y = skierY + 5 + Math.random() * 25;
                 z = pz + Math.random() * 80;
             }
 
@@ -1803,27 +1862,31 @@
         const lifetimes = sprayParticles.geometry.userData.lifetimes;
         const data = sprayParticles.geometry.userData;
 
-        // Emit new particles from skier — more when carving
+        // Emit new particles from skier — big spray when carving turns
         if (!isJumping && speed > 5) {
-            const carveIntensity = 1 + edgeAngle * 3;
-            const emitCount = Math.floor(speed * 0.25 * carveIntensity);
+            const turning = Math.abs(steerAngle) > 0.2;
+            const carveIntensity = turning ? 1 + edgeAngle * 5 : 0.5;
+            const emitCount = turning
+                ? Math.floor(speed * 0.08 * carveIntensity)
+                : Math.floor(speed * 0.03);
             for (let e = 0; e < emitCount; e++) {
                 const idx = data.nextIdx;
                 data.nextIdx = (data.nextIdx + 1) % (positions.count);
 
-                // Spray comes from ski edges
-                const sideOffset = steerAngle * 0.5;
-                positions.setXYZ(idx,
-                    skierGroup.position.x + (Math.random() - 0.5) * 0.4 + sideOffset,
-                    skierGroup.position.y + 0.05,
-                    skierGroup.position.z - 0.7 - Math.random() * 0.3
-                );
-                // Spray fans out sideways when carving
-                const sprayDir = steerAngle * carveIntensity;
-                velocities[idx * 3] = (Math.random() - 0.5) * 2 + sprayDir * 2;
-                velocities[idx * 3 + 1] = 0.5 + Math.random() * 1.5 * carveIntensity;
-                velocities[idx * 3 + 2] = -speed * 0.15 - Math.random() * 2;
-                lifetimes[idx] = 0.4 + Math.random() * 0.6;
+                // Spray kicks out from the downhill ski edge (opposite side of turn)
+                const spraySide = -Math.sign(steerAngle) || (Math.random() > 0.5 ? 1 : -1);
+                const sideOffset = spraySide * (0.3 + edgeAngle * 0.5);
+                const px = skierGroup.position.x + sideOffset + (Math.random() - 0.5) * 0.3;
+                const pz = skierGroup.position.z + (Math.random() - 0.5) * 0.5;
+                const py = skierGroup.position.y + 0.3;
+                positions.setXYZ(idx, px, py, pz);
+
+                // Spray fans out sideways and upward; Z velocity matches skier so particles stay visible
+                const sprayDir = spraySide * carveIntensity;
+                velocities[idx * 3] = sprayDir * (1.5 + Math.random() * 2) + (Math.random() - 0.5);
+                velocities[idx * 3 + 1] = (0.3 + Math.random() * 0.8) * carveIntensity;
+                velocities[idx * 3 + 2] = speed * 0.3 + Math.random() * 2; // move with skier direction
+                lifetimes[idx] = 0.4 + Math.random() * 0.8 * carveIntensity;
             }
         }
 
