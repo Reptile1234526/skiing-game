@@ -911,48 +911,8 @@
         const finishCX = getOlympicCurveX(finishLineZ);
         createFinishLine(finishLineZ, finishCX);
 
-        // --- BLUE COURSE DYE LINES — continuous strips along both edges ---
-        const blueLineMat = new THREE.MeshStandardMaterial({
-            color: 0x2266dd, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-        });
-        const LINE_STEP = 2; // sample interval for smoothness
-        const LINE_W = 0.15; // half-width of the dye line
-
-        course.sections.forEach(sec => {
-            const halfW = sec.width / 2;
-            const secLen = sec.zEnd - sec.zStart;
-            const steps = Math.ceil(secLen / LINE_STEP);
-
-            [-1, 1].forEach(side => {
-                // Build a triangle-strip ribbon on the snow surface
-                const positions = [];
-                const indices = [];
-
-                for (let i = 0; i <= steps; i++) {
-                    const z = sec.zStart + (i / steps) * secLen;
-                    const cx = getOlympicCurveX(z);
-                    const centerX = cx + side * (halfW - 0.5);
-                    const y = getOlympicTerrainY(centerX, z) + 0.04;
-
-                    // Two vertices across the line width
-                    positions.push(centerX - LINE_W, y, z);
-                    positions.push(centerX + LINE_W, y, z);
-
-                    if (i < steps) {
-                        const vi = i * 2;
-                        indices.push(vi, vi + 1, vi + 2);
-                        indices.push(vi + 1, vi + 3, vi + 2);
-                    }
-                }
-
-                const geo = new THREE.BufferGeometry();
-                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-                geo.setIndex(indices);
-                geo.computeVertexNormals();
-                const mesh = new THREE.Mesh(geo, blueLineMat);
-                scene.add(mesh);
-            });
-        });
+        // --- BLUE COURSE DYE LINES — flat horizontal strips along both edges ---
+        // Blue dye lines are painted directly onto terrain — see createOlympicChunk
 
         // --- SAFETY NETTING — continuous ribbon mesh along both sides ---
         const netFabricMat = new THREE.MeshStandardMaterial({
@@ -1106,6 +1066,7 @@
         const mesh = new THREE.Mesh(geo, snowMat);
         mesh.position.set(0, 0, zStart);
         mesh.receiveShadow = true;
+        mesh.renderOrder = 0;
         scene.add(mesh);
 
         return { mesh, zStart, obstacles: [], gateObj: null };
@@ -1751,28 +1712,19 @@
                         gate.passed = true;
                         gateCount++;
                         score += 100;
-                        // Green flash
+                        // Turn gate green
                         gate.group.children.forEach(child => {
                             if (child.material && child.material.color) {
                                 child.material = child.material.clone();
-                                child.material.emissive = new THREE.Color(0x00ff44);
-                                child.material.emissiveIntensity = 0.5;
+                                child.material.color.set(0x22cc44);
                             }
                         });
                     }
                 } else if (sz > gate.z + 5) {
                     gate.missed = true;
                     missedGates++;
-                    // Red flash
-                    gate.group.children.forEach(child => {
-                        if (child.material && child.material.color) {
-                            child.material = child.material.clone();
-                            child.material.emissive = new THREE.Color(0xff2222);
-                            child.material.emissiveIntensity = 0.4;
-                            child.material.opacity = 0.4;
-                            child.material.transparent = true;
-                        }
-                    });
+                    // Fade gate out
+                    gate.group.visible = false;
                 }
             } else {
                 // Freeride: pass through the two-pole gate
@@ -1787,8 +1739,7 @@
                         gate.group.children.forEach(child => {
                             if (child.material && child.material.color) {
                                 child.material = child.material.clone();
-                                child.material.emissive = new THREE.Color(0x00ff44);
-                                child.material.emissiveIntensity = 0.5;
+                                child.material.color.set(0x22cc44);
                             }
                         });
                     }
@@ -1796,15 +1747,7 @@
                     gate.missed = true;
                     multiplier = 1;
                     multiplierTimer = 0;
-                    gate.group.children.forEach(child => {
-                        if (child.material && child.material.color) {
-                            child.material = child.material.clone();
-                            child.material.emissive = new THREE.Color(0xff2222);
-                            child.material.emissiveIntensity = 0.4;
-                            child.material.opacity = 0.4;
-                            child.material.transparent = true;
-                        }
-                    });
+                    gate.group.visible = false;
                 }
             }
         }
