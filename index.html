@@ -153,6 +153,8 @@
     let speed = 0;
     let maxSpeed = 0;
     let steerAngle = 0;
+    let edgeAngle = 0; // how hard skier is on edge (0=flat, 1=full carve)
+    let carvingSpeed = 0; // lateral carving velocity
     let distance = 0;
     let score = 0;
     let multiplier = 1;
@@ -162,22 +164,28 @@
     let isJumping = false;
     let jumpVelocity = 0;
     let skierY = 0;
+    let isTucking = false;
+    let cameraShake = 0;
 
     // Controls
     const keys = {};
     let mouseX = 0;
 
-    // Constants
+    // Constants — realistic ski physics
     const SLOPE_ANGLE = 0.45; // radians (~25 degrees)
     const BASE_SPEED = 18;
-    const MAX_SPEED_CAP = 80;
-    const TUCK_ACCEL = 12;
-    const BRAKE_DECEL = 25;
-    const DRAG = 2.5;
-    const STEER_SPEED = 3.0;
-    const STEER_RETURN = 4.0;
-    const JUMP_FORCE = 12;
-    const GRAVITY = 30;
+    const MAX_SPEED_CAP = 90;
+    const TUCK_ACCEL = 8;
+    const BRAKE_DECEL = 20;
+    const AIR_DRAG = 0.008; // quadratic drag at speed
+    const SNOW_FRICTION = 1.8; // base friction
+    const CARVE_FRICTION = 4.0; // extra friction when carving hard
+    const STEER_SPEED = 4.5;
+    const STEER_RETURN = 3.5;
+    const EDGE_ENGAGE_SPEED = 5.0; // how fast edge angle builds
+    const CARVE_LATERAL_FORCE = 0.22; // lateral movement per steer*speed
+    const JUMP_FORCE = 10;
+    const GRAVITY = 28;
     const TERRAIN_WIDTH = 60;
     const CHUNK_DEPTH = 80;
     const VISIBLE_CHUNKS = 6;
@@ -190,8 +198,9 @@
 
         // Scene
         scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x87CEEB);
-        scene.fog = new THREE.Fog(0xd0e8f5, 80, 300);
+        // Crisp winter sky with distance haze
+        scene.background = new THREE.Color(0x7db8d8);
+        scene.fog = new THREE.FogExp2(0xc8dce8, 0.004);
 
         // Camera
         camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 500);
@@ -264,95 +273,140 @@
         const helmetMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.3 });
         const goggleMat = new THREE.MeshStandardMaterial({ color: 0xff6600, metalness: 0.5, roughness: 0.1 });
 
+        // Articulated body using pivot groups for animation
+        // Hip pivot (crouching)
+        const hipPivot = new THREE.Group();
+        hipPivot.position.y = 0.55;
+        skierGroup.add(hipPivot);
+        skierGroup.userData.hipPivot = hipPivot;
+
+        // Upper body pivot (forward lean from hips)
+        const torsoPivot = new THREE.Group();
+        hipPivot.add(torsoPivot);
+        skierGroup.userData.torsoPivot = torsoPivot;
+
         // Torso
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.35), bodyMat);
-        torso.position.y = 1.3;
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.3), bodyMat);
+        torso.position.y = 0.4;
         torso.castShadow = true;
-        skierGroup.add(torso);
+        torsoPivot.add(torso);
 
-        // Head
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), skinMat);
-        head.position.y = 1.9;
+        // Head + helmet + goggles on torso
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 0.85;
+        torsoPivot.add(headGroup);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), skinMat);
         head.castShadow = true;
-        skierGroup.add(head);
+        headGroup.add(head);
 
-        // Helmet
-        const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), helmetMat);
-        helmet.position.y = 1.95;
+        const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), helmetMat);
+        helmet.position.y = 0.04;
         helmet.scale.set(1, 0.85, 1);
-        skierGroup.add(helmet);
+        headGroup.add(helmet);
 
-        // Goggles
-        const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 0.1), goggleMat);
-        goggles.position.set(0, 1.88, -0.18);
-        skierGroup.add(goggles);
+        const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.08), goggleMat);
+        goggles.position.set(0, -0.02, -0.16);
+        headGroup.add(goggles);
 
-        // Legs
-        [-0.15, 0.15].forEach(x => {
-            const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.2), pantsMat);
-            upperLeg.position.set(x, 0.75, 0);
+        // Arms with shoulder pivots
+        skierGroup.userData.arms = [];
+        [-1, 1].forEach(side => {
+            const shoulderPivot = new THREE.Group();
+            shoulderPivot.position.set(side * 0.32, 0.6, 0);
+            torsoPivot.add(shoulderPivot);
+
+            const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.35, 0.1), bodyMat);
+            upperArm.position.y = -0.18;
+            upperArm.castShadow = true;
+            shoulderPivot.add(upperArm);
+
+            const forearmPivot = new THREE.Group();
+            forearmPivot.position.y = -0.35;
+            shoulderPivot.add(forearmPivot);
+
+            const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.09), bodyMat);
+            forearm.position.y = -0.15;
+            forearmPivot.add(forearm);
+
+            // Pole attached to hand
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 4), poleMat);
+            pole.position.y = -0.55;
+            forearmPivot.add(pole);
+
+            const basket = new THREE.Mesh(new THREE.CircleGeometry(0.04, 6), poleMat);
+            basket.position.y = -1.05;
+            basket.rotation.x = -Math.PI / 2;
+            forearmPivot.add(basket);
+
+            skierGroup.userData.arms.push({ shoulder: shoulderPivot, forearm: forearmPivot, side: side });
+        });
+
+        // Legs with knee pivots
+        skierGroup.userData.legs = [];
+        [-0.14, 0.14].forEach(x => {
+            // Thigh pivot at hip
+            const thighPivot = new THREE.Group();
+            thighPivot.position.set(x, 0, 0);
+            hipPivot.add(thighPivot);
+
+            const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.18), pantsMat);
+            upperLeg.position.y = -0.2;
             upperLeg.castShadow = true;
-            skierGroup.add(upperLeg);
+            thighPivot.add(upperLeg);
 
-            const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.18), pantsMat);
-            lowerLeg.position.set(x, 0.35, 0.05);
+            // Knee pivot
+            const kneePivot = new THREE.Group();
+            kneePivot.position.y = -0.4;
+            thighPivot.add(kneePivot);
+
+            const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.16), pantsMat);
+            lowerLeg.position.y = -0.19;
             lowerLeg.castShadow = true;
-            skierGroup.add(lowerLeg);
+            kneePivot.add(lowerLeg);
 
-            // Boots
-            const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.3), bootMat);
-            boot.position.set(x, 0.12, 0.05);
-            skierGroup.add(boot);
+            // Boot
+            const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.28), bootMat);
+            boot.position.set(0, -0.4, 0.03);
+            kneePivot.add(boot);
+
+            skierGroup.userData.legs.push({ thigh: thighPivot, knee: kneePivot, x: x });
         });
 
-        // Arms
-        [-0.4, 0.4].forEach(x => {
-            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), bodyMat);
-            arm.position.set(x, 1.15, 0.05);
-            arm.rotation.x = 0.4;
-            arm.castShadow = true;
-            skierGroup.add(arm);
-        });
-
-        // Skis
-        [-0.15, 0.15].forEach(x => {
+        // Skis (separate from leg hierarchy, at ground level)
+        skierGroup.userData.skis = [];
+        [-0.14, 0.14].forEach(x => {
             const ski = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 2.0), skiMat);
             ski.position.set(x, 0.02, 0.2);
             ski.castShadow = true;
             ski.receiveShadow = true;
             skierGroup.add(ski);
+            skierGroup.userData.skis.push(ski);
         });
-
-        // Poles
-        [-0.45, 0.45].forEach(x => {
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 4), poleMat);
-            pole.position.set(x, 0.7, 0.2);
-            pole.rotation.x = 0.3;
-            skierGroup.add(pole);
-
-            // Basket
-            const basket = new THREE.Mesh(new THREE.CircleGeometry(0.04, 6), poleMat);
-            basket.position.set(x, 0.15, 0.4);
-            basket.rotation.x = -Math.PI / 2;
-            skierGroup.add(basket);
-        });
-
-        // Lean the skier forward slightly for skiing posture
-        skierGroup.rotation.x = 0.15;
 
         scene.add(skierGroup);
     }
 
     // --- TERRAIN ---
+    // Realistic snow — slight sparkle from metalness, subtle blue tint in shadows
     const snowMat = new THREE.MeshStandardMaterial({
-        color: 0xf0f0f5,
-        roughness: 0.85,
-        metalness: 0.05,
+        color: 0xeef0f8,
+        roughness: 0.75,
+        metalness: 0.12, // gives subtle snow sparkle
+        envMapIntensity: 0.3,
     });
     const snowMatShaded = new THREE.MeshStandardMaterial({
-        color: 0xd8dce5,
-        roughness: 0.9,
-        metalness: 0.02,
+        color: 0xdce0ec,
+        roughness: 0.82,
+        metalness: 0.08,
+    });
+    // Icy patches material
+    const iceMat = new THREE.MeshStandardMaterial({
+        color: 0xb8d4e8,
+        roughness: 0.15,
+        metalness: 0.4,
+        transparent: true,
+        opacity: 0.7,
     });
 
     function createTerrainChunk(zStart) {
@@ -652,6 +706,8 @@
         speed = BASE_SPEED;
         maxSpeed = 0;
         steerAngle = 0;
+        edgeAngle = 0;
+        carvingSpeed = 0;
         distance = 0;
         score = 0;
         multiplier = 1;
@@ -661,6 +717,8 @@
         isJumping = false;
         jumpVelocity = 0;
         skierY = 0;
+        isTucking = false;
+        cameraShake = 0;
 
         // Clear old terrain/obstacles
         terrainChunks.forEach(c => {
@@ -700,21 +758,21 @@
 
     // --- UPDATE ---
     function updateSkier(delta) {
-        // Steering
+        // --- STEERING INPUT ---
         let steerInput = 0;
-        if (keys['KeyA'] || keys['ArrowLeft']) steerInput -= 1;
-        if (keys['KeyD'] || keys['ArrowRight']) steerInput += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) steerInput += 1;
+        if (keys['KeyD'] || keys['ArrowRight']) steerInput -= 1;
 
         // Mouse steering (blend with keyboard)
         if (steerInput === 0) {
-            steerInput += mouseX * 0.8;
+            steerInput -= mouseX * 0.8;
         }
 
         if (steerInput !== 0) {
             steerAngle += steerInput * STEER_SPEED * delta;
-            steerAngle = Math.max(-1.2, Math.min(1.2, steerAngle));
+            steerAngle = Math.max(-1.8, Math.min(1.8, steerAngle));
         } else {
-            // Return to center
+            // Return to center smoothly
             if (Math.abs(steerAngle) > 0.01) {
                 steerAngle -= Math.sign(steerAngle) * STEER_RETURN * delta;
             } else {
@@ -722,25 +780,42 @@
             }
         }
 
-        // Speed control
-        if (keys['KeyW'] || keys['ArrowUp']) {
+        // --- EDGE ANGLE (builds up as you hold a turn) ---
+        const targetEdge = Math.abs(steerAngle) / 1.8;
+        edgeAngle += (targetEdge - edgeAngle) * EDGE_ENGAGE_SPEED * delta;
+
+        // --- TUCK / BRAKE ---
+        isTucking = keys['KeyW'] || keys['ArrowUp'];
+        const isBraking = keys['KeyS'] || keys['ArrowDown'];
+
+        if (isTucking) {
             speed += TUCK_ACCEL * delta;
-        } else if (keys['KeyS'] || keys['ArrowDown']) {
+        } else if (isBraking) {
             speed -= BRAKE_DECEL * delta;
         }
 
         // Gravity acceleration on slope
         speed += Math.sin(SLOPE_ANGLE) * 15 * delta;
 
-        // Drag
-        speed -= speed * DRAG * 0.01;
+        // Aerodynamic drag (quadratic — increases with speed squared)
+        const dragFactor = isTucking ? AIR_DRAG * 0.5 : AIR_DRAG; // tuck halves drag
+        speed -= speed * speed * dragFactor * delta;
+
+        // Snow friction (base + carving friction when turning)
+        const carveFriction = CARVE_FRICTION * edgeAngle * edgeAngle;
+        speed -= (SNOW_FRICTION + carveFriction) * delta;
+
+        // Braking extra friction from snowplow
+        if (isBraking) {
+            speed -= speed * 0.03;
+        }
 
         // Clamp
-        speed = Math.max(3, Math.min(MAX_SPEED_CAP, speed));
+        speed = Math.max(2, Math.min(MAX_SPEED_CAP, speed));
         if (speed > maxSpeed) maxSpeed = speed;
 
-        // Jump
-        if ((keys['Space']) && !isJumping) {
+        // --- JUMP ---
+        if (keys['Space'] && !isJumping) {
             isJumping = true;
             jumpVelocity = JUMP_FORCE;
         }
@@ -754,9 +829,11 @@
             }
         }
 
-        // Move skier
+        // --- MOVEMENT ---
         const moveZ = speed * delta;
-        const moveX = steerAngle * speed * 0.08 * delta;
+        // Lateral movement: carving turns — more speed = wider arc, edge angle controls grip
+        const lateralForce = steerAngle * speed * CARVE_LATERAL_FORCE * (0.5 + edgeAngle * 0.5);
+        const moveX = lateralForce * delta;
         distance += moveZ;
 
         skierGroup.position.z += moveZ;
@@ -766,16 +843,71 @@
         const halfW = TERRAIN_WIDTH / 2 - 2;
         skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
 
-        // Terrain following
+        // Terrain following with smoothing
         const terrainY = getTerrainY(skierGroup.position.x, skierGroup.position.z);
         skierGroup.position.y = terrainY + skierY;
 
-        // Skier lean animation
-        skierGroup.rotation.y = -steerAngle * 0.3;
-        skierGroup.rotation.z = steerAngle * 0.2;
+        // --- CAMERA SHAKE at high speed ---
+        cameraShake = Math.max(0, (speed - 40) / 50) * 0.15;
+
+        // --- SKIER BODY ANIMATION ---
+        const ud = skierGroup.userData;
+
+        // Overall body lean into turn
+        skierGroup.rotation.y = steerAngle * 0.25;
+        skierGroup.rotation.z = -steerAngle * 0.15;
+
+        // Hip pivot: crouch when tucking, slight crouch normally
+        const crouchAngle = isTucking ? 0.7 : (isBraking ? 0.3 : 0.15);
+        if (ud.hipPivot) {
+            ud.hipPivot.rotation.x += (crouchAngle - ud.hipPivot.rotation.x) * 8 * delta;
+        }
+
+        // Torso forward lean: more when tucking
+        const torsoLean = isTucking ? 0.8 : (isBraking ? 0.1 : 0.35);
+        if (ud.torsoPivot) {
+            ud.torsoPivot.rotation.x += (torsoLean - ud.torsoPivot.rotation.x) * 6 * delta;
+            // Torso counter-rotates into turns
+            ud.torsoPivot.rotation.z += (-steerAngle * 0.1 - ud.torsoPivot.rotation.z) * 5 * delta;
+        }
+
+        // Legs: knees bend more when crouching, thighs angle out slightly when turning
+        if (ud.legs) {
+            const kneeBend = isTucking ? 1.1 : (isBraking ? 0.6 : 0.3);
+            const thighBend = isTucking ? -0.5 : (isBraking ? -0.2 : -0.1);
+            ud.legs.forEach(leg => {
+                leg.thigh.rotation.x += (thighBend - leg.thigh.rotation.x) * 6 * delta;
+                leg.knee.rotation.x += (kneeBend - leg.knee.rotation.x) * 6 * delta;
+            });
+        }
+
+        // Arms: tuck position vs normal
+        if (ud.arms) {
+            ud.arms.forEach(arm => {
+                const shoulderTarget = isTucking ? 1.2 : 0.6;
+                const forearmTarget = isTucking ? 1.5 : 0.8;
+                arm.shoulder.rotation.x += (shoulderTarget - arm.shoulder.rotation.x) * 6 * delta;
+                arm.forearm.rotation.x += (forearmTarget - arm.forearm.rotation.x) * 6 * delta;
+                // Arms swing slightly opposite to turn
+                arm.shoulder.rotation.z += (steerAngle * arm.side * 0.15 - arm.shoulder.rotation.z) * 4 * delta;
+            });
+        }
+
+        // Skis point in turning direction
+        if (ud.skis) {
+            ud.skis.forEach(ski => {
+                ski.rotation.y = steerAngle * 0.35;
+                // Skis edge when carving (tilt on X axis)
+                ski.rotation.x = steerAngle * edgeAngle * 0.15;
+            });
+        }
 
         // Score from distance
         score += moveZ * multiplier * 0.5;
+        // Bonus for carving at speed
+        if (edgeAngle > 0.5 && speed > 30) {
+            score += edgeAngle * speed * 0.01 * delta * multiplier;
+        }
 
         // Multiplier decay
         if (multiplierTimer > 0) {
@@ -790,20 +922,31 @@
     }
 
     function updateCamera(delta) {
-        // Third-person follow
-        const targetX = skierGroup.position.x * 0.7;
-        const targetY = skierGroup.position.y + 6 + speed * 0.04;
-        const targetZ = skierGroup.position.z - 10 - speed * 0.08;
+        // Third-person follow — pull back at speed, tighter when slow
+        const speedFactor = speed / MAX_SPEED_CAP;
+        const camDist = 10 + speedFactor * 5;
+        const camHeight = 5 + speedFactor * 3 + (isTucking ? -1 : 0);
 
-        camera.position.x += (targetX - camera.position.x) * 3 * delta;
+        const targetX = skierGroup.position.x * 0.6 + steerAngle * 1.5;
+        const targetY = skierGroup.position.y + camHeight;
+        const targetZ = skierGroup.position.z - camDist;
+
+        camera.position.x += (targetX - camera.position.x) * 3.5 * delta;
         camera.position.y += (targetY - camera.position.y) * 3 * delta;
-        camera.position.z += (targetZ - camera.position.z) * 4 * delta;
+        camera.position.z += (targetZ - camera.position.z) * 4.5 * delta;
 
-        // Look ahead of skier
+        // Camera shake at high speed
+        if (cameraShake > 0) {
+            camera.position.x += (Math.random() - 0.5) * cameraShake;
+            camera.position.y += (Math.random() - 0.5) * cameraShake * 0.5;
+        }
+
+        // Look ahead of skier (further ahead at speed)
+        const lookAhead = 12 + speedFactor * 10;
         const lookTarget = new THREE.Vector3(
-            skierGroup.position.x * 0.3,
-            skierGroup.position.y + 1,
-            skierGroup.position.z + 15
+            skierGroup.position.x * 0.3 + steerAngle * 2,
+            skierGroup.position.y + 0.5,
+            skierGroup.position.z + lookAhead
         );
         camera.lookAt(lookTarget);
 
@@ -937,22 +1080,27 @@
         const lifetimes = sprayParticles.geometry.userData.lifetimes;
         const data = sprayParticles.geometry.userData;
 
-        // Emit new particles from skier
-        if (!isJumping && speed > 8) {
-            const emitCount = Math.floor(speed * 0.3);
+        // Emit new particles from skier — more when carving
+        if (!isJumping && speed > 5) {
+            const carveIntensity = 1 + edgeAngle * 3;
+            const emitCount = Math.floor(speed * 0.25 * carveIntensity);
             for (let e = 0; e < emitCount; e++) {
                 const idx = data.nextIdx;
                 data.nextIdx = (data.nextIdx + 1) % (positions.count);
 
+                // Spray comes from ski edges
+                const sideOffset = steerAngle * 0.5;
                 positions.setXYZ(idx,
-                    skierGroup.position.x + (Math.random() - 0.5) * 0.5,
-                    skierGroup.position.y + 0.1,
-                    skierGroup.position.z - 0.8
+                    skierGroup.position.x + (Math.random() - 0.5) * 0.4 + sideOffset,
+                    skierGroup.position.y + 0.05,
+                    skierGroup.position.z - 0.7 - Math.random() * 0.3
                 );
-                velocities[idx * 3] = (Math.random() - 0.5) * 3 + steerAngle * 2;
-                velocities[idx * 3 + 1] = 1 + Math.random() * 2;
-                velocities[idx * 3 + 2] = -speed * 0.2 - Math.random() * 2;
-                lifetimes[idx] = 0.5 + Math.random() * 0.5;
+                // Spray fans out sideways when carving
+                const sprayDir = steerAngle * carveIntensity;
+                velocities[idx * 3] = (Math.random() - 0.5) * 2 + sprayDir * 2;
+                velocities[idx * 3 + 1] = 0.5 + Math.random() * 1.5 * carveIntensity;
+                velocities[idx * 3 + 2] = -speed * 0.15 - Math.random() * 2;
+                lifetimes[idx] = 0.4 + Math.random() * 0.6;
             }
         }
 
