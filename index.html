@@ -97,9 +97,9 @@
         #restart-btn:hover { background: #5599dd; }
 
         /* Mode selection */
-        .mode-buttons { display: flex; gap: 15px; margin-bottom: 20px; }
+        .mode-buttons { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; justify-content: center; }
         .mode-btn {
-            font-size: 18px; padding: 14px 30px; border: 2px solid rgba(255,255,255,0.3);
+            font-size: 16px; padding: 12px 20px; border: 2px solid rgba(255,255,255,0.3);
             border-radius: 8px; background: rgba(0,0,0,0.3); color: #fff;
             cursor: pointer; pointer-events: all; font-weight: bold;
             transition: all 0.15s; backdrop-filter: blur(5px);
@@ -108,7 +108,15 @@
         .mode-btn.selected { background: #e84040; border-color: #e84040; }
         .mode-desc {
             color: #ccddef; font-size: 14px; text-align: center;
-            margin-bottom: 25px; max-width: 500px; line-height: 1.6;
+            margin-bottom: 5px; max-width: 500px; line-height: 1.6;
+        }
+        #mode-highscore {
+            color: #ffdd44; font-size: 16px; text-align: center;
+            margin-bottom: 20px; font-weight: bold;
+        }
+        @keyframes pulse {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0.7; transform: scale(1.05); }
         }
 
         /* Olympic HUD extras */
@@ -129,6 +137,50 @@
             position: absolute; top: 130px; right: 30px;
             font-size: 16px; color: #88ff88;
         }
+        #slalom-miss-flash {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 48px; color: #ff4444; font-weight: bold;
+            text-shadow: 2px 2px 6px rgba(0,0,0,0.8);
+            opacity: 0; transition: opacity 0.15s; pointer-events: none;
+        }
+        #consecutive-warn {
+            position: absolute; top: 85px; left: 50%; transform: translateX(-50%);
+            font-size: 18px; color: #ff8844; font-weight: bold;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.8);
+        }
+        #pause-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; pointer-events: all;
+        }
+        #pause-screen h1 {
+            font-size: 56px; color: #fff; text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 30px;
+        }
+        .pause-btn {
+            font-size: 20px; padding: 12px 36px; border: none; border-radius: 8px;
+            color: #fff; cursor: pointer; font-weight: bold; letter-spacing: 1px;
+            margin: 8px; min-width: 200px;
+        }
+        .pause-btn:hover { filter: brightness(1.15); }
+        #pause-resume { background: #4488cc; }
+        #pause-restart { background: #e8a020; }
+        #pause-menu { background: #888; }
+        #trick-flash {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 36px; color: #ffdd44; font-weight: bold;
+            text-shadow: 2px 2px 6px rgba(0,0,0,0.8);
+            opacity: 0; pointer-events: none;
+        }
+        #air-display {
+            position: absolute; bottom: 70px; left: 30px;
+            font-size: 22px; color: #44ddff;
+        }
+        #hits-display {
+            position: absolute; top: 120px; right: 30px;
+            font-size: 18px;
+        }
     </style>
 </head>
 <body>
@@ -143,6 +195,15 @@
             <div id="section-display" class="hud-text" style="display:none"></div>
             <div id="split-display" class="hud-text" style="display:none"></div>
             <div id="progress-bar" style="display:none"><div id="progress-fill"></div></div>
+            <div id="slalom-miss-flash" class="hud-text" style="display:none">MISSED!</div>
+            <div id="consecutive-warn" class="hud-text" style="display:none"></div>
+            <div id="trick-flash" class="hud-text" style="display:none"></div>
+            <div id="air-display" class="hud-text" style="display:none"></div>
+            <div id="hits-display" class="hud-text" style="display:none"></div>
+            <div id="jump-distance-display" class="hud-text" style="display:none; font-size:36px; color:#ffdd44"></div>
+            <div id="jump-speed-display" class="hud-text" style="display:none"></div>
+            <div id="jump-style-display" class="hud-text" style="display:none"></div>
+            <div id="jump-lean-display" class="hud-text" style="display:none"></div>
         </div>
 
         <div id="start-screen">
@@ -150,17 +211,29 @@
             <h2>Downhill Skiing Challenge</h2>
             <div class="mode-buttons">
                 <button class="mode-btn selected" id="mode-freeride" onclick="selectMode('freeride')">FREERIDE</button>
-                <button class="mode-btn" id="mode-olympic" onclick="selectMode('olympic')">OLYMPIC DOWNHILL</button>
+                <button class="mode-btn" id="mode-olympic" onclick="selectMode('olympic')">DOWNHILL</button>
+                <button class="mode-btn" id="mode-slalom" onclick="selectMode('slalom')">SLALOM</button>
+                <button class="mode-btn" id="mode-halfpipe" onclick="selectMode('halfpipe')">HALFPIPE</button>
+                <button class="mode-btn" id="mode-skijump" onclick="selectMode('skijump')">SKI JUMP</button>
             </div>
             <div class="mode-desc" id="mode-description">
                 Endless downhill run. Dodge obstacles, hit gates, build your multiplier.
             </div>
+            <div id="mode-highscore"></div>
             <div class="controls-box">
                 <kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> &mdash; Steer<br>
                 <kbd>W</kbd> or <kbd>&uarr;</kbd> &mdash; Tuck (speed up)<br>
                 <kbd>S</kbd> or <kbd>&darr;</kbd> &mdash; Snowplow (brake)<br>
+                <kbd>Esc</kbd> &mdash; Pause<br>
             </div>
             <button id="start-btn">START RUN</button>
+        </div>
+
+        <div id="pause-screen">
+            <h1>PAUSED</h1>
+            <button class="pause-btn" id="pause-resume" onclick="togglePause()">RESUME</button>
+            <button class="pause-btn" id="pause-restart" onclick="pauseRestart()">RESTART</button>
+            <button class="pause-btn" id="pause-menu" onclick="pauseMainMenu()">MAIN MENU</button>
         </div>
 
         <div id="gameover-screen">
@@ -173,6 +246,8 @@
                 <div>Time: <span id="final-time">0:00</span></div>
                 <div id="final-penalties" style="display:none">Penalties: <span id="penalty-count">0</span> missed gates (+<span id="penalty-time">0</span>s)</div>
                 <div id="final-total" style="display:none; font-size:28px; color:#ffdd44; margin-top:10px">Final Time: <span id="total-time">0:00.00</span></div>
+                <div id="highscore-display" style="margin-top:15px; font-size:24px; color:#aaa"></div>
+                <div id="new-best-flash" style="display:none; font-size:36px; color:#ffdd44; text-shadow:0 0 20px #ffdd44; margin-top:5px; animation: pulse 0.5s ease-in-out infinite alternate">NEW BEST!</div>
             </div>
             <button id="restart-btn">TRY AGAIN</button>
         </div>
@@ -187,12 +262,14 @@
     // --- GLOBALS ---
     let scene, camera, renderer, clock;
     let gameRunning = false;
+    let gamePaused = false;
     let skier, skierGroup;
+    let courseDecorations = []; // track netting, dye lines, posts, etc. for cleanup
     let terrainChunks = [];
     let obstacles = [];
     let gates = [];
     let snowParticles, sprayParticles;
-    let gameMode = 'freeride'; // 'freeride' or 'olympic'
+    let gameMode = 'freeride'; // 'freeride', 'olympic', or 'slalom'
 
     // Olympic mode state
     let olympicCourseLength = 0;
@@ -206,15 +283,79 @@
     let finishLineZ = 0;
     let finishLineObj = null;
 
+    // Slalom mode state
+    let consecutiveMisses = 0;
+    let slalomMissFlashTimer = 0;
+    let disqualified = false;
+
+    // Halfpipe mode state
+    let halfpipeHits = 0;
+    let bestTrickScore = 0;
+    let spinAngle = 0; // accumulated spin in current air (degrees)
+    let flipAngle = 0; // accumulated flip in current air (degrees)
+    let peakAirHeight = 0; // max height above lip in current air
+    let inHalfpipeAir = false; // above the lip
+    let halfpipeTrickFlash = ''; // text to flash after landing
+    let halfpipeTrickFlashTimer = 0;
+    let lastWallSide = 0; // -1 left, 1 right
+    let halfpipeCanLaunch = true; // must return to flat before next launch
+
+    // Ski jump state
+    let skijumpPhase = 'inrun'; // 'inrun', 'flight', 'landed'
+    let skijumpDistance = 0;
+    let skijumpStyle = 0;
+    let skijumpLeanAngle = 0; // forward lean (0-90), optimal ~40-50
+    let skijumpTakeoffZ = 0;
+    let skijumpTakeoffY = 0;
+    let skijumpLeanSum = 0; // accumulated lean quality for style
+    let skijumpLeanSamples = 0;
+
     // Mode selection UI
+    function getHighscore(mode) {
+        const val = localStorage.getItem('ski-highscore-' + mode);
+        return val !== null ? parseFloat(val) : null;
+    }
+
+    function saveHighscore(mode, value) {
+        const current = getHighscore(mode);
+        const isTimedMode = mode === 'olympic' || mode === 'slalom';
+        if (current === null || (isTimedMode ? value < current : value > current)) {
+            localStorage.setItem('ski-highscore-' + mode, value);
+            return true;
+        }
+        return false;
+    }
+
+    function formatHighscore(mode, value) {
+        if (value === null) return '';
+        const isTimedMode = mode === 'olympic' || mode === 'slalom';
+        if (isTimedMode) {
+            const mins = Math.floor(value / 60);
+            const secs = (value % 60).toFixed(2);
+            return 'Best Time: ' + mins + ':' + String(Math.floor(secs)).padStart(2, '0') + '.' + secs.split('.')[1];
+        }
+        return 'High Score: ' + Math.floor(value);
+    }
+
+    function updateModeHighscoreDisplay(mode) {
+        const hs = getHighscore(mode);
+        const el = document.getElementById('mode-highscore');
+        el.textContent = hs !== null ? formatHighscore(mode, hs) : '';
+    }
+
     function selectMode(mode) {
         gameMode = mode;
         document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
         document.getElementById('mode-' + mode).classList.add('selected');
-        document.getElementById('mode-description').textContent =
-            mode === 'freeride'
-                ? 'Endless downhill run. Dodge obstacles, hit gates, build your multiplier.'
-                : 'Bormio Stelvio course — 2026 Olympic Downhill. 3.2km, 987m drop. Race the clock!';
+        const modeDescs = {
+            freeride: 'Endless downhill run. Dodge obstacles, hit gates, build your multiplier.',
+            olympic: 'Bormio Stelvio course — Downhill. 3.2km, 987m drop. Race the clock!',
+            slalom: 'Weave through 26 gates on a steep alpine course. Miss 3 in a row and you\'re disqualified!',
+            halfpipe: 'Launch off the walls and score big air. Spin with A/D and flip with W/S while airborne for bonus points!',
+            skijump: 'Fly off a K120 hill! Tuck with W on the inrun for speed, then lean forward with W in flight for distance. Land clean for style points!'
+        };
+        document.getElementById('mode-description').textContent = modeDescs[mode];
+        updateModeHighscoreDisplay(mode);
     }
 
     // Game state
@@ -318,7 +459,13 @@
 
         // Events
         window.addEventListener('resize', onResize);
-        window.addEventListener('keydown', e => { keys[e.code] = true; });
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Escape' && gameRunning) {
+                togglePause();
+                return;
+            }
+            keys[e.code] = true;
+        });
         window.addEventListener('keyup', e => { keys[e.code] = false; });
         window.addEventListener('mousemove', e => {
             mouseX = (e.clientX / window.innerWidth - 0.5) * 2; // -1 to 1
@@ -326,6 +473,7 @@
 
         document.getElementById('start-btn').addEventListener('click', startGame);
         document.getElementById('restart-btn').addEventListener('click', startGame);
+        updateModeHighscoreDisplay('freeride');
     }
 
     // --- SKIER MODEL ---
@@ -677,6 +825,15 @@
         if (gameMode === 'olympic') {
             return getOlympicTerrainY(x, z);
         }
+        if (gameMode === 'slalom') {
+            return getSlalomTerrainY(x, z);
+        }
+        if (gameMode === 'halfpipe') {
+            return getHalfpipeTerrainY(x, z);
+        }
+        if (gameMode === 'skijump') {
+            return getSkiJumpTerrainY(x, z);
+        }
         let y = 0;
         y += Math.sin(x * 0.08 + z * 0.03) * 0.8;
         y += Math.sin(x * 0.15 + z * 0.07) * 0.4;
@@ -894,6 +1051,744 @@
         }
     })();
 
+    // --- SLALOM COURSE ---
+    const SLALOM_COURSE = {
+        totalLength: 2000,
+        verticalDrop: 660,
+        startElevation: 2100,
+        width: 24,
+        sections: [
+            { name: 'START', zStart: 0, zEnd: 200, elevStart: 2100, elevEnd: 2035, width: 26, curve: 0 },
+            { name: 'Upper Steep', zStart: 200, zEnd: 450, elevStart: 2035, elevEnd: 1950, width: 24, curve: -20 },
+            { name: 'S-Bends', zStart: 450, zEnd: 750, elevStart: 1950, elevEnd: 1840, width: 24, curve: 25, curvy: true },
+            { name: 'The Wall', zStart: 750, zEnd: 1000, elevStart: 1840, elevEnd: 1740, width: 22, curve: -15 },
+            { name: 'Mid Traverse', zStart: 1000, zEnd: 1300, elevStart: 1740, elevEnd: 1650, width: 24, curve: 30 },
+            { name: 'Steep Chute', zStart: 1300, zEnd: 1550, elevStart: 1650, elevEnd: 1560, width: 22, curve: -25 },
+            { name: 'Lower Traverse', zStart: 1550, zEnd: 1780, elevStart: 1560, elevEnd: 1490, width: 24, curve: 18 },
+            { name: 'Final Pitch', zStart: 1780, zEnd: 2000, elevStart: 1490, elevEnd: 1440, width: 26, curve: -10 },
+        ],
+        gatePositions: []
+    };
+
+    function getSlalomElevation(z) {
+        const course = SLALOM_COURSE;
+        const startElev = course.startElevation;
+        for (const sec of course.sections) {
+            if (z <= sec.zStart) return -(startElev - sec.elevStart);
+            if (z <= sec.zEnd) {
+                const t = (z - sec.zStart) / (sec.zEnd - sec.zStart);
+                const elev = sec.elevStart + t * (sec.elevEnd - sec.elevStart);
+                return -(startElev - elev);
+            }
+        }
+        return -(startElev - course.sections[course.sections.length - 1].elevEnd);
+    }
+
+    function getSlalomCurveX(z) {
+        const course = SLALOM_COURSE;
+        let cx = 0;
+        for (const sec of course.sections) {
+            if (z <= sec.zStart) break;
+            const secLen = sec.zEnd - sec.zStart;
+            const segZ = Math.min(z, sec.zEnd) - sec.zStart;
+            const t = segZ / secLen;
+            cx += sec.curve * (t - Math.sin(t * Math.PI * 2) / (Math.PI * 2));
+            if (z <= sec.zEnd) break;
+        }
+        return cx;
+    }
+
+    function getSlalomTerrainY(x, z) {
+        const course = SLALOM_COURSE;
+        const sec = course.sections.find(s => z >= s.zStart && z < s.zEnd) || course.sections[course.sections.length - 1];
+        const halfW = sec.width / 2;
+        const curveX = getSlalomCurveX(z);
+        const relX = x - curveX;
+
+        let y = getSlalomElevation(z);
+        y += Math.sin(relX * 0.1 + z * 0.03) * 0.2;
+        y += Math.sin(relX * 0.2 + z * 0.06) * 0.1;
+        // Raised edges
+        const edgeDist = Math.max(0, Math.abs(relX) - halfW);
+        y += edgeDist * 0.9 + edgeDist * edgeDist * 0.03;
+        // Banking in curves
+        const secProgress = sec.zEnd > sec.zStart ? (z - sec.zStart) / (sec.zEnd - sec.zStart) : 0;
+        const curveDir = Math.sign(sec.curve);
+        const curveMag = Math.abs(sec.curve);
+        const bankStrength = Math.sin(secProgress * Math.PI) * Math.min(curveMag / 20, 1);
+        y += relX * curveDir * bankStrength * 0.08;
+        return y;
+    }
+
+    // Pre-generate slalom gate positions — alternating red/blue
+    // Each gate is a two-pole opening offset to one side; skier weaves through them
+    (function() {
+        const course = SLALOM_COURSE;
+        const GATE_WIDTH = 5; // meters between inner and outer pole
+        let gateZ = 40;
+        let gateIdx = 0;
+        while (gateZ < course.totalLength - 30) {
+            const sec = course.sections.find(s => gateZ >= s.zStart && gateZ < s.zEnd);
+            const curveX = getSlalomCurveX(gateZ);
+
+            // Alternate sides: even=red (gate on left), odd=blue (gate on right)
+            // Use fixed offset from course centerline so gates are always on opposite sides
+            const w = sec ? sec.width : 24;
+            const side = (gateIdx % 2 === 0) ? -1 : 1;
+            const offset = curveX + side * (1.0 + Math.random() * 1.5);
+            const color = (gateIdx % 2 === 0) ? 'red' : 'blue';
+
+            course.gatePositions.push({ z: gateZ, x: offset, side, color, idx: gateIdx, width: GATE_WIDTH });
+
+            const spacing = 65 + Math.random() * 20;
+            gateZ += spacing;
+            gateIdx++;
+        }
+    })();
+
+    // --- HALFPIPE COURSE ---
+    const HALFPIPE_COURSE = {
+        totalLength: 600,
+        width: 22, // wall-to-wall
+        flatWidth: 8, // flat bottom width
+        wallHeight: 6, // height of walls from flat bottom
+        slopeAngle: 0.12 // gentle downhill (~7 degrees)
+    };
+
+    function getHalfpipeTerrainY(x, z) {
+        const course = HALFPIPE_COURSE;
+        const halfFlat = course.flatWidth / 2;
+        const halfTotal = course.width / 2;
+        const wallWidth = halfTotal - halfFlat;
+
+        // Base downhill slope
+        let y = -z * course.slopeAngle;
+
+        // Walls fade out in the last 60m
+        const fadeStart = course.totalLength - 60;
+        let wallScale = 1;
+        if (z > fadeStart) {
+            wallScale = Math.max(0, 1 - (z - fadeStart) / 60);
+            wallScale = wallScale * wallScale; // ease out
+        }
+
+        // U-shape cross section
+        const absX = Math.abs(x);
+        if (absX <= halfFlat) {
+            // Flat bottom — no change
+        } else if (absX <= halfTotal) {
+            // Wall — smooth parabolic curve rising to wallHeight
+            const t = (absX - halfFlat) / wallWidth;
+            y += course.wallHeight * t * t * wallScale;
+        } else {
+            // Beyond lip — flat deck, stays at wall height
+            y += course.wallHeight * wallScale;
+        }
+
+        return y;
+    }
+
+    function generateHalfpipeTerrain() {
+        const course = HALFPIPE_COURSE;
+        finishLineZ = course.totalLength;
+
+        // Generate terrain chunks
+        const totalChunks = Math.ceil((course.totalLength + CHUNK_DEPTH * 2) / CHUNK_DEPTH);
+        for (let i = -1; i <= totalChunks; i++) {
+            terrainChunks.push(createHalfpipeChunk(i * CHUNK_DEPTH));
+        }
+
+        // Flat deck extensions beyond the lips on each side
+        const deckWidth = 50;
+        const halfTotal = course.width / 2;
+        [-1, 1].forEach(side => {
+            const deckGeo = new THREE.PlaneGeometry(deckWidth, course.totalLength + CHUNK_DEPTH * 2, 4, 40);
+            deckGeo.rotateX(-Math.PI / 2);
+            const positions = deckGeo.attributes.position;
+            for (let i = 0; i < positions.count; i++) {
+                const localX = positions.getX(i);
+                const z = positions.getZ(i);
+                const y = -z * course.slopeAngle + course.wallHeight;
+                positions.setX(i, localX + side * (halfTotal + deckWidth / 2));
+                positions.setY(i, y);
+            }
+            deckGeo.computeVertexNormals();
+            const deckMesh = new THREE.Mesh(deckGeo, snowMat);
+            deckMesh.receiveShadow = true;
+            scene.add(deckMesh);
+            courseDecorations.push(deckMesh);
+        });
+
+        // Finish line
+        createFinishLine(finishLineZ, 0);
+
+        // Lip edge markers — colored lines along both lips
+        const lipLineMat = new THREE.MeshStandardMaterial({
+            color: 0xff6600, roughness: 0.5, side: THREE.DoubleSide
+        });
+        const LINE_STEP = 1;
+        const LINE_W = 0.3;
+
+        [-1, 1].forEach(side => {
+            const positions = [];
+            const indices = [];
+            const steps = Math.ceil(course.totalLength / LINE_STEP);
+
+            for (let i = 0; i <= steps; i++) {
+                const z = (i / steps) * course.totalLength;
+                const lipX = side * halfTotal;
+                const y = getHalfpipeTerrainY(lipX, z) + 0.1;
+
+                positions.push(lipX - LINE_W * side, y, z);
+                positions.push(lipX + LINE_W * side, y, z);
+
+                if (i < steps) {
+                    const vi = i * 2;
+                    indices.push(vi, vi + 1, vi + 2);
+                    indices.push(vi + 1, vi + 3, vi + 2);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+            const lipMesh = new THREE.Mesh(geo, lipLineMat);
+            scene.add(lipMesh);
+            courseDecorations.push(lipMesh);
+        });
+
+        // Center line down the flat bottom
+        const centerLineMat = new THREE.MeshStandardMaterial({
+            color: 0x2288ff, roughness: 0.4, side: THREE.DoubleSide
+        });
+        const CENTER_W = 0.15;
+        const cPositions = [];
+        const cIndices = [];
+        const cSteps = Math.ceil(course.totalLength / LINE_STEP);
+
+        for (let i = 0; i <= cSteps; i++) {
+            const z = (i / cSteps) * course.totalLength;
+            const y = getHalfpipeTerrainY(0, z) + 0.05;
+
+            cPositions.push(-CENTER_W, y, z);
+            cPositions.push(CENTER_W, y, z);
+
+            if (i < cSteps) {
+                const vi = i * 2;
+                cIndices.push(vi, vi + 1, vi + 2);
+                cIndices.push(vi + 1, vi + 3, vi + 2);
+            }
+        }
+
+        const cGeo = new THREE.BufferGeometry();
+        cGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPositions, 3));
+        cGeo.setIndex(cIndices);
+        cGeo.computeVertexNormals();
+        const centerMesh = new THREE.Mesh(cGeo, centerLineMat);
+        scene.add(centerMesh);
+        courseDecorations.push(centerMesh);
+
+        // Horizontal cross-pipe lines at regular intervals
+        const crossLineMat = new THREE.MeshStandardMaterial({
+            color: 0x2288ff, roughness: 0.4, side: THREE.DoubleSide
+        });
+        const CROSS_SPACING = 10; // meters between lines
+        const CROSS_W = 0.2; // line thickness along Z
+        const CROSS_SEGS = 40; // segments across the pipe for smooth curve
+
+        for (let z = CROSS_SPACING; z < course.totalLength; z += CROSS_SPACING) {
+            const positions = [];
+            const indices = [];
+
+            for (let i = 0; i <= CROSS_SEGS; i++) {
+                const t = i / CROSS_SEGS;
+                const x = (t - 0.5) * course.width;
+                const y = getHalfpipeTerrainY(x, z) + 0.05;
+
+                positions.push(x, y, z - CROSS_W);
+                positions.push(x, y, z + CROSS_W);
+
+                if (i < CROSS_SEGS) {
+                    const vi = i * 2;
+                    indices.push(vi, vi + 1, vi + 2);
+                    indices.push(vi + 1, vi + 3, vi + 2);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+            const mesh = new THREE.Mesh(geo, crossLineMat);
+            scene.add(mesh);
+            courseDecorations.push(mesh);
+        }
+    }
+
+    function createHalfpipeChunk(zStart) {
+        const segW = 60, segD = 40;
+        const chunkWidth = HALFPIPE_COURSE.width + 20;
+
+        const geo = new THREE.PlaneGeometry(chunkWidth, CHUNK_DEPTH, segW, segD);
+        geo.rotateX(-Math.PI / 2);
+
+        const positions = geo.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            const localX = positions.getX(i);
+            const z = positions.getZ(i);
+            const worldZ = z + zStart;
+            positions.setY(i, getHalfpipeTerrainY(localX, worldZ));
+        }
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, snowMat);
+        mesh.position.set(0, 0, zStart);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        return { mesh, zStart, obstacles: [], gateObj: null };
+    }
+
+    // --- SKI JUMP COURSE ---
+    const SKI_JUMP_COURSE = {
+        inrunLength: 200,
+        inrunDrop: 80,
+        takeoffHeight: 4,
+        hillLength: 200,
+        hillDrop: 80,
+        kPoint: 120,
+        hillSize: 140,
+        outrunLength: 100,
+        width: 12,
+        totalLength: 500
+    };
+
+    function getSkiJumpTerrainY(x, z) {
+        const course = SKI_JUMP_COURSE;
+        const absX = Math.abs(x);
+        const halfW = course.width / 2;
+        let y = 0;
+
+        // Takeoff table: last 15% of inrun gently curves flat
+        const tableStart = course.inrunLength * 0.85;
+        const tableLength = course.inrunLength - tableStart;
+        // Slope of the inrun (rise per unit z)
+        const inrunSlope = course.inrunDrop / course.inrunLength;
+
+        if (z <= tableStart) {
+            // Inrun: steep straight downslope
+            y = -inrunSlope * z;
+        } else if (z <= course.inrunLength) {
+            // Takeoff table: smoothly flattens the slope from steep to nearly flat
+            const baseY = -inrunSlope * tableStart;
+            const t = (z - tableStart) / tableLength; // 0 at table start, 1 at lip
+            // Ease out the downhill slope — cubic deceleration
+            // At t=0: slope matches inrun. At t=1: slope is nearly zero
+            const easedDist = t - 0.5 * t * t; // decelerating drop
+            y = baseY - inrunSlope * tableLength * easedDist * 0.6;
+        } else if (z <= course.inrunLength + course.hillLength) {
+            // Landing hill: drops away from the lip
+            const hillZ = z - course.inrunLength;
+            const t = hillZ / course.hillLength;
+            // Lip height: where the table ends
+            const lipY = -inrunSlope * tableStart - inrunSlope * tableLength * (1 - 0.5) * 0.6;
+            // Hill drops steeply then flattens
+            y = lipY - course.hillDrop * t * (0.3 + 0.7 * t);
+        } else {
+            // Outrun: flat with gentle upslope to slow down
+            const outZ = z - course.inrunLength - course.hillLength;
+            const t = outZ / course.outrunLength;
+            const lipY = -inrunSlope * tableStart - inrunSlope * tableLength * 0.5 * 0.6;
+            const hillEndY = lipY - course.hillDrop;
+            y = hillEndY + t * 8; // gentle upslope
+        }
+
+        // Raised edges outside the course
+        if (absX > halfW) {
+            const edgeDist = absX - halfW;
+            y += edgeDist * 0.5 + edgeDist * edgeDist * 0.05;
+        }
+
+        return y;
+    }
+
+    function generateSkiJumpTerrain() {
+        const course = SKI_JUMP_COURSE;
+        finishLineZ = course.totalLength;
+
+        const totalChunks = Math.ceil((course.totalLength + CHUNK_DEPTH * 2) / CHUNK_DEPTH);
+        for (let i = -1; i <= totalChunks; i++) {
+            terrainChunks.push(createSkiJumpChunk(i * CHUNK_DEPTH));
+        }
+
+        // K-point line (green)
+        const kPointZ = course.inrunLength + course.kPoint;
+        createSkiJumpMarkerLine(kPointZ, 0x44dd44, course.width);
+
+        // Hill size line (red)
+        const hillSizeZ = course.inrunLength + course.hillSize;
+        createSkiJumpMarkerLine(hillSizeZ, 0xdd4444, course.width);
+
+        // Distance markers every 10m on the landing hill
+        const markerMat = new THREE.MeshStandardMaterial({ color: 0x4488ff, roughness: 0.4, side: THREE.DoubleSide });
+        for (let d = 20; d <= course.hillLength; d += 20) {
+            const mz = course.inrunLength + d;
+            const LINE_W = 0.15;
+            const SEGS = 20;
+            const positions = [];
+            const indices = [];
+            for (let i = 0; i <= SEGS; i++) {
+                const t = i / SEGS;
+                const mx = (t - 0.5) * course.width;
+                const my = getSkiJumpTerrainY(mx, mz) + 0.05;
+                positions.push(mx, my, mz - LINE_W);
+                positions.push(mx, my, mz + LINE_W);
+                if (i < SEGS) {
+                    const vi = i * 2;
+                    indices.push(vi, vi + 1, vi + 2);
+                    indices.push(vi + 1, vi + 3, vi + 2);
+                }
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+            const mesh = new THREE.Mesh(geo, markerMat);
+            scene.add(mesh);
+            courseDecorations.push(mesh);
+        }
+
+        // Side rails along the inrun (follow terrain)
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x555566, roughness: 0.3, metalness: 0.7, side: THREE.DoubleSide });
+        const RAIL_H = 1.0;
+        [-1, 1].forEach(side => {
+            const positions = [];
+            const indices = [];
+            const railX = side * (course.width / 2 + 0.3);
+            const steps = Math.ceil(course.inrunLength / 2);
+            for (let i = 0; i <= steps; i++) {
+                const z = (i / steps) * course.inrunLength;
+                const baseY = getSkiJumpTerrainY(railX, z);
+                positions.push(railX, baseY + 0.05, z);
+                positions.push(railX, baseY + RAIL_H, z);
+                if (i < steps) {
+                    const vi = i * 2;
+                    indices.push(vi, vi + 1, vi + 2);
+                    indices.push(vi + 1, vi + 3, vi + 2);
+                }
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+            const mesh = new THREE.Mesh(geo, railMat);
+            scene.add(mesh);
+            courseDecorations.push(mesh);
+        });
+    }
+
+    function createSkiJumpMarkerLine(z, color, width) {
+        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, side: THREE.DoubleSide });
+        const LINE_W = 0.3;
+        const SEGS = 20;
+        const positions = [];
+        const indices = [];
+        for (let i = 0; i <= SEGS; i++) {
+            const t = i / SEGS;
+            const mx = (t - 0.5) * width;
+            const my = getSkiJumpTerrainY(mx, z) + 0.08;
+            positions.push(mx, my, z - LINE_W);
+            positions.push(mx, my, z + LINE_W);
+            if (i < SEGS) {
+                const vi = i * 2;
+                indices.push(vi, vi + 1, vi + 2);
+                indices.push(vi + 1, vi + 3, vi + 2);
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, mat);
+        scene.add(mesh);
+        courseDecorations.push(mesh);
+    }
+
+    function createSkiJumpChunk(zStart) {
+        const segW = 80, segD = 40;
+        const chunkWidth = 250;
+
+        const geo = new THREE.PlaneGeometry(chunkWidth, CHUNK_DEPTH, segW, segD);
+        geo.rotateX(-Math.PI / 2);
+
+        const course = SKI_JUMP_COURSE;
+        const halfW = course.width / 2;
+        const positions = geo.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            const localX = positions.getX(i);
+            const z = positions.getZ(i);
+            const worldZ = z + zStart;
+            const absX = Math.abs(localX);
+
+            let y = getSkiJumpTerrainY(localX, worldZ);
+
+            if (absX > halfW + 2) {
+                const courseEdgeY = getSkiJumpTerrainY(Math.sign(localX) * halfW, worldZ);
+                const dist = absX - halfW - 2;
+                y = courseEdgeY + dist * 0.15 + Math.sin(localX * 0.05 + worldZ * 0.03) * 1.5;
+            }
+
+            positions.setY(i, y);
+        }
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, snowMat);
+        mesh.position.set(0, 0, zStart);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        return { mesh, zStart, obstacles: [], gateObj: null };
+    }
+
+    function generateSlalomTerrain() {
+        const course = SLALOM_COURSE;
+        finishLineZ = course.totalLength;
+
+        // Generate terrain chunks
+        const totalChunks = Math.ceil((course.totalLength + CHUNK_DEPTH * 2) / CHUNK_DEPTH);
+        for (let i = -1; i <= totalChunks; i++) {
+            terrainChunks.push(createSlalomChunk(i * CHUNK_DEPTH));
+        }
+
+        // Place all gates
+        course.gatePositions.forEach((gp) => {
+            spawnSlalomGate(gp.z, gp.x, gp.color, gp.side, gp.idx, gp.width);
+        });
+
+        // Finish line
+        const finishCX = getSlalomCurveX(finishLineZ);
+        createFinishLine(finishLineZ, finishCX);
+
+        // Blue course dye lines
+        const blueLineMat = new THREE.MeshStandardMaterial({
+            color: 0x5599ee, roughness: 0.7, side: THREE.DoubleSide
+        });
+        const LINE_STEP = 0.5;
+        const LINE_W = 0.4;
+
+        course.sections.forEach(sec => {
+            const halfW = sec.width / 2;
+            const secLen = sec.zEnd - sec.zStart;
+            const steps = Math.ceil(secLen / LINE_STEP);
+
+            [-1, 1].forEach(side => {
+                const positions = [];
+                const indices = [];
+
+                for (let i = 0; i <= steps; i++) {
+                    const z = sec.zStart + (i / steps) * secLen;
+                    const cx = getSlalomCurveX(z);
+                    const centerX = cx + side * (halfW - 0.3);
+                    let maxY = -Infinity;
+                    for (let dx = -LINE_W; dx <= LINE_W; dx += 0.2) {
+                        maxY = Math.max(maxY, getSlalomTerrainY(centerX + dx, z));
+                    }
+                    const y = maxY + 0.3;
+                    positions.push(centerX - LINE_W, y, z);
+                    positions.push(centerX + LINE_W, y, z);
+
+                    if (i < steps) {
+                        const vi = i * 2;
+                        indices.push(vi, vi + 1, vi + 2);
+                        indices.push(vi + 1, vi + 3, vi + 2);
+                    }
+                }
+
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geo.setIndex(indices);
+                geo.computeVertexNormals();
+                const blMesh = new THREE.Mesh(geo, blueLineMat);
+                scene.add(blMesh);
+                courseDecorations.push(blMesh);
+            });
+        });
+
+        // Safety netting
+        const netFabricMat = new THREE.MeshStandardMaterial({
+            color: 0xcc2200, side: THREE.DoubleSide, roughness: 0.9
+        });
+        const netPostMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.6, roughness: 0.3 });
+        const NET_HEIGHT = 1.2;
+        const NET_OFFSET = 2;
+        const NET_STEP = 3;
+
+        course.sections.forEach(sec => {
+            const halfW = sec.width / 2;
+            const secLen = sec.zEnd - sec.zStart;
+            const steps = Math.ceil(secLen / NET_STEP);
+
+            [-1, 1].forEach(side => {
+                const positions = [];
+                const indices = [];
+
+                for (let i = 0; i <= steps; i++) {
+                    const z = sec.zStart + (i / steps) * secLen;
+                    const cx = getSlalomCurveX(z);
+                    const nx = cx + side * (halfW + NET_OFFSET);
+                    const ny = getSlalomTerrainY(nx, z);
+
+                    positions.push(nx, ny + 0.05, z);
+                    positions.push(nx, ny + NET_HEIGHT, z);
+
+                    if (i < steps) {
+                        const vi = i * 2;
+                        indices.push(vi, vi + 2, vi + 1);
+                        indices.push(vi + 1, vi + 2, vi + 3);
+                    }
+
+                    if (i % 3 === 0) {
+                        const postGeo = new THREE.CylinderGeometry(0.03, 0.04, NET_HEIGHT + 0.2, 4);
+                        const post = new THREE.Mesh(postGeo, netPostMat);
+                        post.position.set(nx, ny + (NET_HEIGHT + 0.2) / 2, z);
+                        scene.add(post);
+                        courseDecorations.push(post);
+                    }
+                }
+
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geo.setIndex(indices);
+                geo.computeVertexNormals();
+                const netMesh = new THREE.Mesh(geo, netFabricMat);
+                scene.add(netMesh);
+                courseDecorations.push(netMesh);
+            });
+        });
+
+        // Trees outside the course
+        course.sections.forEach(sec => {
+            const sectionLen = sec.zEnd - sec.zStart;
+            const treeCount = Math.floor(sectionLen * 0.15);
+            for (let i = 0; i < treeCount; i++) {
+                const z = sec.zStart + Math.random() * sectionLen;
+                const halfW = sec.width / 2;
+                const cx = getSlalomCurveX(z);
+                const minDist = halfW + NET_OFFSET + 1.5;
+                const x = cx + (Math.random() > 0.5 ? 1 : -1) * (minDist + Math.random() * 10);
+                createSlalomTree(x, z);
+            }
+        });
+    }
+
+    function createSlalomChunk(zStart) {
+        const segW = 60, segD = 40;
+        const chunkWidth = 200;
+        const midZ = zStart + CHUNK_DEPTH / 2;
+        const chunkCenterX = getSlalomCurveX(Math.max(0, Math.min(midZ, SLALOM_COURSE.totalLength)));
+
+        const geo = new THREE.PlaneGeometry(chunkWidth, CHUNK_DEPTH, segW, segD);
+        geo.rotateX(-Math.PI / 2);
+
+        const positions = geo.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            const localX = positions.getX(i);
+            const z = positions.getZ(i);
+            const worldX = localX + chunkCenterX;
+            const worldZ = z + zStart;
+            positions.setX(i, worldX);
+            positions.setY(i, getSlalomTerrainY(worldX, worldZ));
+        }
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, snowMat);
+        mesh.position.set(0, 0, zStart);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        return { mesh, zStart, obstacles: [], gateObj: null };
+    }
+
+    function spawnSlalomGate(z, x, color, side, idx, gateWidth) {
+        // Single inside pole with flag — skier goes around the outside
+        // x = gate position, side = which side of course it's on
+        const group = new THREE.Group();
+
+        const isRed = color === 'red';
+        const gateMat = new THREE.MeshStandardMaterial({
+            color: isRed ? 0xdd2222 : 0x2244dd,
+            roughness: 0.5
+        });
+
+        const poleH = 1.8;
+        const poleGeo = new THREE.CylinderGeometry(0.03, 0.04, poleH, 6);
+
+        // Single pole
+        const pole = new THREE.Mesh(poleGeo, gateMat);
+        pole.position.set(0, poleH / 2, 0);
+        pole.castShadow = true;
+        group.add(pole);
+
+        // Triangular flag near the top, pointing outward (same direction as gate side)
+        const flagDir = side;
+        const flagShape = new THREE.Shape();
+        flagShape.moveTo(0, 0);
+        flagShape.lineTo(flagDir * 0.6, 0.15);
+        flagShape.lineTo(0, 0.35);
+        flagShape.closePath();
+        const flagGeo = new THREE.ShapeGeometry(flagShape);
+        const flagMat = new THREE.MeshStandardMaterial({
+            color: isRed ? 0xff3333 : 0x3366ff,
+            side: THREE.DoubleSide,
+            roughness: 0.6
+        });
+        const flag = new THREE.Mesh(flagGeo, flagMat);
+        flag.position.set(0, poleH - 0.4, 0);
+        group.add(flag);
+
+        const terrainY = getSlalomTerrainY(x, z);
+        group.position.set(x, terrainY, z);
+        scene.add(group);
+
+        const gate = { group, x, z, width: gateWidth, side, passed: false, missed: false, idx, color };
+        gates.push(gate);
+    }
+
+    function createSlalomTree(x, z) {
+        const group = new THREE.Group();
+        const height = 3 + Math.random() * 4;
+        const trunkH = height * 0.3;
+        const crownH = height * 0.7;
+
+        const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, trunkH, 6);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.9 });
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = trunkH / 2;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const treeMat = new THREE.MeshStandardMaterial({ color: 0x1a5c2a, roughness: 0.8 });
+        const layers = 2 + Math.floor(Math.random() * 2);
+        for (let l = 0; l < layers; l++) {
+            const f = l / layers;
+            const radius = (1.4 - f * 0.5) * (0.7 + Math.random() * 0.3);
+            const coneH = crownH / layers * 1.3;
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, coneH, 7), treeMat);
+            cone.position.y = trunkH + f * crownH * 0.7 + coneH * 0.4;
+            cone.castShadow = true;
+            group.add(cone);
+        }
+        const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xeeeef5, roughness: 0.9 });
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.3, 7), snowCapMat);
+        cap.position.y = trunkH + crownH * 0.65;
+        group.add(cap);
+
+        group.position.set(x, getSlalomTerrainY(x, z), z);
+        scene.add(group);
+        obstacles.push({ group, x, z, radius: 0.5, type: 'tree' });
+    }
+
     function generateOlympicTerrain() {
         const course = STELVIO_COURSE;
         finishLineZ = course.totalLength;
@@ -961,6 +1856,7 @@
                 geo.computeVertexNormals();
                 const mesh = new THREE.Mesh(geo, blueLineMat);
                 scene.add(mesh);
+                courseDecorations.push(mesh);
             });
         });
 
@@ -1005,6 +1901,7 @@
                         const post = new THREE.Mesh(postGeo, netPostMat);
                         post.position.set(nx, ny + (NET_HEIGHT + 0.2) / 2, z);
                         scene.add(post);
+                        courseDecorations.push(post);
                     }
                 }
 
@@ -1014,6 +1911,7 @@
                 geo.computeVertexNormals();
                 const mesh = new THREE.Mesh(geo, netFabricMat);
                 scene.add(mesh);
+                courseDecorations.push(mesh);
             });
         });
 
@@ -1033,6 +1931,7 @@
                 const marker = new THREE.Mesh(markerGeo, jumpMarkerMat);
                 marker.position.set(mx, my + 0.25, lipZ);
                 scene.add(marker);
+                courseDecorations.push(marker);
             });
         });
 
@@ -1353,6 +2252,21 @@
         courseFinished = false;
         currentSection = '';
         sectionDisplayTimer = 0;
+        consecutiveMisses = 0;
+        slalomMissFlashTimer = 0;
+        disqualified = false;
+        gamePaused = false;
+        halfpipeHits = 0;
+        bestTrickScore = 0;
+        spinAngle = 0;
+        flipAngle = 0;
+        peakAirHeight = 0;
+        inHalfpipeAir = false;
+        halfpipeTrickFlash = '';
+        halfpipeTrickFlashTimer = 0;
+        lastWallSide = 0;
+        halfpipeCanLaunch = true;
+        document.getElementById('pause-screen').style.display = 'none';
 
         // Clear old terrain/obstacles
         terrainChunks.forEach(c => {
@@ -1364,6 +2278,8 @@
         obstacles.forEach(o => scene.remove(o.group));
         gates.forEach(g => scene.remove(g.group));
         if (finishLineObj) { scene.remove(finishLineObj); finishLineObj = null; }
+        courseDecorations.forEach(obj => scene.remove(obj));
+        courseDecorations = [];
         terrainChunks = [];
         obstacles = [];
         gates = [];
@@ -1372,18 +2288,47 @@
         skierGroup.position.set(0, 0, 0);
         skierGroup.rotation.y = 0;
 
-        // Olympic HUD elements
+        // HUD elements per mode
         const isOlympic = gameMode === 'olympic';
+        const isSlalom = gameMode === 'slalom';
+        const isHalfpipe = gameMode === 'halfpipe';
+        const isSkijump = gameMode === 'skijump';
+        const isTimedMode = isOlympic || isSlalom;
+        const hideScore = isTimedMode || isHalfpipe || isSkijump;
         document.getElementById('section-display').style.display = isOlympic ? 'block' : 'none';
-        document.getElementById('progress-bar').style.display = isOlympic ? 'block' : 'none';
-        document.getElementById('split-display').style.display = isOlympic ? 'block' : 'none';
-        document.getElementById('score-display').style.display = isOlympic ? 'none' : 'block';
-        document.getElementById('multiplier-display').style.display = isOlympic ? 'none' : 'block';
+        document.getElementById('progress-bar').style.display = (isTimedMode || isHalfpipe) ? 'block' : 'none';
+        document.getElementById('split-display').style.display = isTimedMode ? 'block' : 'none';
+        document.getElementById('score-display').style.display = hideScore ? 'none' : 'block';
+        document.getElementById('multiplier-display').style.display = hideScore ? 'none' : 'block';
+        document.getElementById('slalom-miss-flash').style.display = isSlalom ? 'block' : 'none';
+        document.getElementById('consecutive-warn').style.display = isSlalom ? 'block' : 'none';
+        document.getElementById('trick-flash').style.display = isHalfpipe ? 'block' : 'none';
+        document.getElementById('air-display').style.display = isHalfpipe ? 'block' : 'none';
+        document.getElementById('hits-display').style.display = isHalfpipe ? 'block' : 'none';
+        document.getElementById('gates-display').style.display = (isHalfpipe || isSkijump) ? 'none' : 'block';
+        document.getElementById('jump-distance-display').style.display = isSkijump ? 'block' : 'none';
+        document.getElementById('jump-speed-display').style.display = isSkijump ? 'block' : 'none';
+        document.getElementById('jump-style-display').style.display = isSkijump ? 'block' : 'none';
+        document.getElementById('jump-lean-display').style.display = isSkijump ? 'block' : 'none';
+
+        // Reset ski jump state
+        skijumpPhase = 'inrun';
+        skijumpDistance = 0;
+        skijumpStyle = 0;
+        skijumpLeanAngle = 0;
+        skijumpLeanSum = 0;
+        skijumpLeanSamples = 0;
 
         if (isOlympic) {
-            // Reset gate passed/missed state
             STELVIO_COURSE.gatePositions.forEach(g => { g._passed = false; g._missed = false; });
             generateOlympicTerrain();
+        } else if (isSlalom) {
+            SLALOM_COURSE.gatePositions.forEach(g => { g._passed = false; g._missed = false; });
+            generateSlalomTerrain();
+        } else if (isHalfpipe) {
+            generateHalfpipeTerrain();
+        } else if (isSkijump) {
+            generateSkiJumpTerrain();
         } else {
             // Freeride: procedural terrain
             for (let i = -1; i < VISIBLE_CHUNKS; i++) {
@@ -1401,28 +2346,41 @@
         document.getElementById('gameover-screen').style.display = 'flex';
 
         const isOlympic = gameMode === 'olympic';
+        const isSlalom = gameMode === 'slalom';
+        const isHalfpipe = gameMode === 'halfpipe';
+        const isSkijump = gameMode === 'skijump';
+        const isTimedMode = isOlympic || isSlalom;
 
-        if (finished && isOlympic) {
-            document.getElementById('gameover-title').textContent = 'FINISH!';
+        if (disqualified) {
+            document.getElementById('gameover-title').textContent = 'DISQUALIFIED!';
+            document.getElementById('gameover-title').style.color = '#ff8800';
+        } else if (isSkijump && finished) {
+            document.getElementById('gameover-title').textContent = 'LANDED!';
+            document.getElementById('gameover-title').style.color = '#44dd44';
+        } else if (isSkijump && !finished) {
+            document.getElementById('gameover-title').textContent = 'CRASHED!';
+            document.getElementById('gameover-title').style.color = '#ff4444';
+        } else if (finished && (isTimedMode || isHalfpipe)) {
+            document.getElementById('gameover-title').textContent = isHalfpipe ? 'RUN COMPLETE!' : 'FINISH!';
             document.getElementById('gameover-title').style.color = '#44dd44';
         } else {
-            document.getElementById('gameover-title').textContent = 'WIPEOUT!';
+            document.getElementById('gameover-title').textContent = isHalfpipe ? 'CRASHED!' : 'WIPEOUT!';
             document.getElementById('gameover-title').style.color = '#ff4444';
         }
 
-        document.getElementById('final-distance').textContent = Math.floor(distance);
+        document.getElementById('final-distance').textContent = isSkijump ? skijumpDistance.toFixed(1) : Math.floor(distance);
         document.getElementById('final-score').textContent = Math.floor(score);
-        document.getElementById('final-gates').textContent = gateCount;
+        document.getElementById('final-gates').textContent = isSkijump ? 'Style: ' + skijumpStyle : (isHalfpipe ? halfpipeHits + ' hits, best: ' + bestTrickScore : gateCount);
         document.getElementById('final-speed').textContent = Math.floor(maxSpeed * 3.6);
         const mins = Math.floor(gameTime / 60);
         const secs = Math.floor(gameTime % 60);
         document.getElementById('final-time').textContent = mins + ':' + String(secs).padStart(2, '0');
 
-        // Olympic-specific stats
+        // Timed mode stats (Olympic + Slalom)
         const penaltiesEl = document.getElementById('final-penalties');
         const totalEl = document.getElementById('final-total');
-        if (isOlympic && finished) {
-            const penaltyTime = missedGates * 2; // 2 second penalty per missed gate
+        if (isTimedMode && (finished || disqualified)) {
+            const penaltyTime = missedGates * 2;
             const totalTime = gameTime + penaltyTime;
             penaltiesEl.style.display = 'block';
             document.getElementById('penalty-count').textContent = missedGates;
@@ -1431,18 +2389,61 @@
             const tMins = Math.floor(totalTime / 60);
             const tSecs = (totalTime % 60).toFixed(2);
             document.getElementById('total-time').textContent = tMins + ':' + String(Math.floor(tSecs)).padStart(2, '0') + '.' + tSecs.split('.')[1];
+            if (disqualified) {
+                document.getElementById('total-time').textContent = 'DNF';
+            }
         } else {
             penaltiesEl.style.display = 'none';
             totalEl.style.display = 'none';
+        }
+
+        // Highscore check
+        const hsDisplay = document.getElementById('highscore-display');
+        const newBestFlash = document.getElementById('new-best-flash');
+        let currentValue = null;
+        let canSave = false;
+
+        if (isTimedMode) {
+            if (finished && !disqualified) {
+                currentValue = gameTime + missedGates * 2;
+                canSave = true;
+            }
+        } else if (isHalfpipe) {
+            currentValue = score;
+            canSave = true;
+        } else if (isSkijump) {
+            if (finished) {
+                currentValue = score;
+                canSave = true;
+            }
+        } else {
+            // Freeride
+            currentValue = score;
+            canSave = true;
+        }
+
+        if (canSave && currentValue !== null) {
+            const isNewBest = saveHighscore(gameMode, currentValue);
+            const best = getHighscore(gameMode);
+            hsDisplay.textContent = formatHighscore(gameMode, best);
+            hsDisplay.style.color = isNewBest ? '#ffdd44' : '#aaa';
+            newBestFlash.style.display = isNewBest ? 'block' : 'none';
+        } else {
+            const best = getHighscore(gameMode);
+            hsDisplay.textContent = best !== null ? formatHighscore(gameMode, best) : '';
+            hsDisplay.style.color = '#aaa';
+            newBestFlash.style.display = 'none';
         }
     }
 
     // --- UPDATE ---
     function updateSkier(delta) {
-        // --- STEERING INPUT ---
+        // --- STEERING INPUT --- (disabled while airborne in halfpipe — A/D used for spins)
         let steerInput = 0;
-        if (keys['KeyA'] || keys['ArrowLeft']) steerInput += 1;
-        if (keys['KeyD'] || keys['ArrowRight']) steerInput -= 1;
+        if (!(gameMode === 'halfpipe' && inHalfpipeAir) && !(gameMode === 'skijump' && skijumpPhase === 'flight')) {
+            if (keys['KeyA'] || keys['ArrowLeft']) steerInput += 1;
+            if (keys['KeyD'] || keys['ArrowRight']) steerInput -= 1;
+        }
 
 
         if (steerInput !== 0) {
@@ -1461,9 +2462,11 @@
         const targetEdge = Math.abs(steerAngle) / 1.8;
         edgeAngle += (targetEdge - edgeAngle) * EDGE_ENGAGE_SPEED * delta;
 
-        // --- TUCK / BRAKE ---
-        isTucking = keys['KeyW'] || keys['ArrowUp'];
-        const isBraking = keys['KeyS'] || keys['ArrowDown'];
+        // --- TUCK / BRAKE --- (disabled while airborne in halfpipe — W/S used for flips)
+        const halfpipeAirborne = gameMode === 'halfpipe' && inHalfpipeAir;
+        const skijumpFlight = gameMode === 'skijump' && skijumpPhase === 'flight';
+        isTucking = !halfpipeAirborne && !skijumpFlight && (keys['KeyW'] || keys['ArrowUp']);
+        const isBraking = !halfpipeAirborne && !skijumpFlight && (keys['KeyS'] || keys['ArrowDown']);
 
         if (isTucking) {
             speed += TUCK_ACCEL * delta;
@@ -1509,13 +2512,263 @@
             }
         }
 
-        if (isJumping) {
+        if (isJumping && gameMode !== 'halfpipe' && gameMode !== 'skijump') {
             skierY += jumpVelocity * delta;
             jumpVelocity -= GRAVITY * delta;
             if (skierY <= 0) {
                 skierY = 0;
                 isJumping = false;
                 jumpVelocity = 0;
+            }
+        }
+
+        // --- HALFPIPE PHYSICS ---
+        if (gameMode === 'halfpipe') {
+            const course = HALFPIPE_COURSE;
+            const halfFlat = course.flatWidth / 2;
+            const halfTotal = course.width / 2;
+            const lipY = getHalfpipeTerrainY(halfTotal, skierGroup.position.z);
+
+            if (inHalfpipeAir) {
+                // Airborne above lip — spin and flip controls
+                if (keys['KeyA'] || keys['ArrowLeft']) spinAngle += 360 * delta;
+                if (keys['KeyD'] || keys['ArrowRight']) spinAngle -= 360 * delta;
+                if (keys['KeyW'] || keys['ArrowUp']) flipAngle += 360 * delta;
+                if (keys['KeyS'] || keys['ArrowDown']) flipAngle -= 360 * delta;
+
+                // Gravity
+                jumpVelocity -= GRAVITY * delta;
+
+                // Forward movement
+                const moveZ = speed * delta;
+                skierGroup.position.z += moveZ;
+                distance += moveZ;
+
+                // Drift toward center
+                skierGroup.position.x -= lastWallSide * 3 * delta;
+
+                // Update Y
+                skierGroup.position.y += jumpVelocity * delta;
+
+                // Track peak height above lip
+                const airHeight = skierGroup.position.y - lipY;
+                if (airHeight > peakAirHeight) peakAirHeight = airHeight;
+
+                // Visual spin and flip
+                skierGroup.rotation.y = (spinAngle / 180) * Math.PI;
+                skierGroup.rotation.x = (flipAngle / 180) * Math.PI;
+
+                // Landing: when Y drops to the flat bottom of the pipe (not the walls)
+                const terrainCenter = getHalfpipeTerrainY(0, skierGroup.position.z);
+                if (jumpVelocity < 0 && skierGroup.position.y <= terrainCenter + 0.1) {
+                    inHalfpipeAir = false;
+                    isJumping = false;
+                    jumpVelocity = 0;
+                    skierY = 0;
+                    // Land at current position
+                    skierGroup.position.y = getHalfpipeTerrainY(skierGroup.position.x, skierGroup.position.z);
+
+                    // Score the trick
+                    const absSpinDeg = Math.abs(spinAngle);
+                    const spinSteps = Math.round(absSpinDeg / 180);
+                    const landingAngle = absSpinDeg % 360;
+                    const absFlipDeg = Math.abs(flipAngle);
+                    const flipSteps = Math.round(absFlipDeg / 360);
+                    const flipLandingAngle = absFlipDeg % 360;
+
+                    // Crash if landing sideways (bad spin) or upside down (bad flip)
+                    if (landingAngle > 120 && landingAngle < 240) {
+                        gameOver(false);
+                        return;
+                    }
+                    if (flipLandingAngle > 90 && flipLandingAngle < 270) {
+                        gameOver(false);
+                        return;
+                    }
+
+                    if (peakAirHeight > 0.3) {
+                        const ampScore = Math.floor(50 + peakAirHeight * peakAirHeight * 80);
+                        let spinMultiplier = 1;
+                        if (spinSteps >= 1) spinMultiplier = 1 + spinSteps * 0.5;
+                        let flipMultiplier = 1;
+                        if (flipSteps >= 1) flipMultiplier = 1 + flipSteps * 1.0;
+                        const trickScore = Math.floor(ampScore * spinMultiplier * flipMultiplier);
+
+                        score += trickScore;
+                        halfpipeHits++;
+                        if (trickScore > bestTrickScore) bestTrickScore = trickScore;
+
+                        let trickName = '';
+                        if (spinSteps >= 4) trickName = spinSteps * 180 + '!!! ';
+                        else if (spinSteps >= 2) trickName = spinSteps * 180 + '! ';
+                        else if (spinSteps >= 1) trickName = '180 ';
+
+                        let flipName = '';
+                        if (flipSteps >= 3) flipName = (flipAngle > 0 ? 'TRIPLE FLIP' : 'TRIPLE BACKFLIP') + '!!! ';
+                        else if (flipSteps >= 2) flipName = (flipAngle > 0 ? 'DOUBLE FLIP' : 'DOUBLE BACKFLIP') + '! ';
+                        else if (flipSteps >= 1) flipName = (flipAngle > 0 ? 'FLIP' : 'BACKFLIP') + ' ';
+
+                        const ampName = peakAirHeight > 4 ? 'HUGE AIR' : peakAirHeight > 2 ? 'BIG AIR' : 'AIR';
+                        halfpipeTrickFlash = (flipName + trickName + ampName + ' = ' + trickScore).trim();
+                        halfpipeTrickFlashTimer = 2.0;
+                    }
+
+                    // Reduce to smallest equivalent angle for smooth return
+                    spinAngle = ((spinAngle % 360) + 540) % 360 - 180;
+                    flipAngle = ((flipAngle % 360) + 540) % 360 - 180;
+                    peakAirHeight = 0;
+                    gameTime += delta;
+                    return;
+                }
+
+                gameTime += delta;
+                if (skierGroup.position.z >= finishLineZ && !courseFinished) {
+                    courseFinished = true;
+                    gameOver(true);
+                }
+                return;
+            }
+
+            // Re-enable launch once skier returns to the flat bottom
+            if (Math.abs(skierGroup.position.x) <= halfFlat) {
+                halfpipeCanLaunch = true;
+            }
+
+            // Launch when skier rides up near the lip
+            const currentTerrainY = getHalfpipeTerrainY(skierGroup.position.x, skierGroup.position.z);
+            if (halfpipeCanLaunch && currentTerrainY >= lipY - 0.3 && Math.abs(skierGroup.position.x) >= halfTotal - 1 && speed > 5) {
+                inHalfpipeAir = true;
+                isJumping = true;
+                halfpipeCanLaunch = false;
+                jumpVelocity = 6 + speed * 0.35;
+                skierY = 0;
+                spinAngle = 0;
+                flipAngle = 0;
+                peakAirHeight = 0;
+                lastWallSide = Math.sign(skierGroup.position.x);
+            }
+
+            // Ground-level finish check
+            if (skierGroup.position.z >= finishLineZ && !courseFinished) {
+                courseFinished = true;
+                gameOver(true);
+                return;
+            }
+        }
+
+        // --- SKI JUMP PHYSICS ---
+        if (gameMode === 'skijump') {
+            const course = SKI_JUMP_COURSE;
+
+            if (skijumpPhase === 'inrun') {
+                // Auto-accelerate down the inrun
+                speed += Math.sin(0.38) * 40 * delta; // steep inrun gravity
+                if (isTucking) speed += 6 * delta; // W for extra tuck speed
+                speed = Math.min(speed, 50); // cap inrun speed ~180 km/h
+
+                // Forward movement
+                const moveZ = speed * delta;
+                skierGroup.position.z += moveZ;
+                distance += moveZ;
+
+                // Follow terrain
+                skierGroup.position.y = getSkiJumpTerrainY(0, skierGroup.position.z);
+                skierGroup.position.x *= 0.95; // center on track
+
+                // Auto-launch at takeoff lip
+                if (skierGroup.position.z >= course.inrunLength * 0.98) {
+                    skijumpPhase = 'flight';
+                    isJumping = true;
+                    skijumpTakeoffZ = skierGroup.position.z;
+                    skijumpTakeoffY = skierGroup.position.y;
+                    // Launch velocity: upward component from ramp angle + speed
+                    jumpVelocity = 8 + speed * 0.35;
+                    skijumpLeanAngle = 0;
+                    skijumpLeanSum = 0;
+                    skijumpLeanSamples = 0;
+                }
+
+                gameTime += delta;
+                return;
+            }
+
+            if (skijumpPhase === 'flight') {
+                // Lean controls
+                if (keys['KeyW'] || keys['ArrowUp']) {
+                    skijumpLeanAngle = Math.min(70, skijumpLeanAngle + 80 * delta);
+                } else if (keys['KeyS'] || keys['ArrowDown']) {
+                    skijumpLeanAngle = Math.max(-10, skijumpLeanAngle - 80 * delta);
+                }
+
+                // Style tracking — optimal lean is 35-50 degrees
+                const leanQuality = 1 - Math.min(1, Math.abs(skijumpLeanAngle - 42) / 42);
+                skijumpLeanSum += leanQuality;
+                skijumpLeanSamples++;
+
+                // Lift from forward lean (reduces gravity effect)
+                const liftFactor = Math.max(0, Math.sin(skijumpLeanAngle * Math.PI / 180)) * 0.45;
+                const effectiveGravity = GRAVITY * (1 - liftFactor);
+
+                // Physics
+                jumpVelocity -= effectiveGravity * delta;
+                const moveZ = speed * delta;
+                skierGroup.position.z += moveZ;
+                distance += moveZ;
+                skierGroup.position.y += jumpVelocity * delta;
+
+                // Visual lean
+                skierGroup.rotation.x = (skijumpLeanAngle / 180) * Math.PI;
+
+                // Calculate current distance from takeoff
+                const dz = skierGroup.position.z - course.inrunLength;
+                skijumpDistance = Math.max(0, dz);
+
+                // Landing check — when Y drops to terrain on the landing hill
+                const terrainHere = getSkiJumpTerrainY(skierGroup.position.x, skierGroup.position.z);
+                if (jumpVelocity < 0 && skierGroup.position.y <= terrainHere + 0.2 && skierGroup.position.z > course.inrunLength + 10) {
+                    skijumpPhase = 'landed';
+                    isJumping = false;
+                    jumpVelocity = 0;
+                    skierGroup.position.y = terrainHere;
+
+                    // Calculate vertical speed at impact
+                    const impactSpeed = Math.abs(jumpVelocity);
+
+                    // Style score: lean quality (0-1) * 20 points per judge (5 judges)
+                    const avgLeanQuality = skijumpLeanSamples > 0 ? skijumpLeanSum / skijumpLeanSamples : 0;
+                    // Each of 5 judges gives 0-20 points
+                    const judgeBase = avgLeanQuality * 18 + 2; // 2-20 per judge
+                    skijumpStyle = Math.round(judgeBase * 5); // total style points
+
+                    // Distance points: (distance - kPoint) * 1.8 + 60
+                    const distPoints = Math.round((skijumpDistance - course.kPoint) * 1.8 + 60);
+
+                    score = Math.max(0, distPoints + skijumpStyle);
+
+                    // Crash if landing too far past hill size or at bad angle
+                    if (skijumpDistance > course.hillSize + 20) {
+                        gameOver(false);
+                        return;
+                    }
+
+                    gameOver(true);
+                    return;
+                }
+
+                // Crash if somehow going way too far
+                if (skierGroup.position.z > course.inrunLength + course.hillLength + 20) {
+                    skijumpDistance = course.hillLength;
+                    gameOver(false);
+                    return;
+                }
+
+                gameTime += delta;
+                return;
+            }
+
+            // Landed phase — just coast
+            if (skijumpPhase === 'landed') {
+                return;
             }
         }
 
@@ -1530,13 +2783,24 @@
         skierGroup.position.x += moveX;
 
         // Clamp X to terrain bounds
-        if (gameMode === 'olympic') {
-            // Clamp relative to the course centerline
+        if (gameMode === 'halfpipe') {
+            const halfW = HALFPIPE_COURSE.width / 2 + 1;
+            skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
+        } else if (gameMode === 'olympic') {
             const cx = getOlympicCurveX(skierGroup.position.z);
             const sec = STELVIO_COURSE.sections.find(s => skierGroup.position.z >= s.zStart && skierGroup.position.z < s.zEnd)
                 || STELVIO_COURSE.sections[STELVIO_COURSE.sections.length - 1];
-            const halfW = sec.width / 2 + 3; // allow skier to reach the safety fence
+            const halfW = sec.width / 2 + 3;
             skierGroup.position.x = Math.max(cx - halfW, Math.min(cx + halfW, skierGroup.position.x));
+        } else if (gameMode === 'slalom') {
+            const cx = getSlalomCurveX(skierGroup.position.z);
+            const sec = SLALOM_COURSE.sections.find(s => skierGroup.position.z >= s.zStart && skierGroup.position.z < s.zEnd)
+                || SLALOM_COURSE.sections[SLALOM_COURSE.sections.length - 1];
+            const halfW = sec.width / 2 + 2;
+            skierGroup.position.x = Math.max(cx - halfW, Math.min(cx + halfW, skierGroup.position.x));
+        } else if (gameMode === 'skijump') {
+            const halfW = SKI_JUMP_COURSE.width / 2;
+            skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
         } else {
             const halfW = TERRAIN_WIDTH / 2 - 2;
             skierGroup.position.x = Math.max(-halfW, Math.min(halfW, skierGroup.position.x));
@@ -1552,15 +2816,27 @@
         // --- SKIER BODY ANIMATION ---
         const ud = skierGroup.userData;
 
+        // Smoothly decay spin and flip angles after halfpipe landing
+        if (gameMode === 'halfpipe' && !inHalfpipeAir) {
+            if (spinAngle !== 0) {
+                spinAngle += (0 - spinAngle) * Math.min(1, 5 * delta);
+                if (Math.abs(spinAngle) < 0.5) spinAngle = 0;
+            }
+            if (flipAngle !== 0) {
+                flipAngle += (0 - flipAngle) * Math.min(1, 5 * delta);
+                if (Math.abs(flipAngle) < 0.5) flipAngle = 0;
+            }
+        }
+
         // Overall body lean into turn
-        skierGroup.rotation.y = steerAngle * 0.25;
+        skierGroup.rotation.y = steerAngle * 0.25 + (spinAngle / 180) * Math.PI;
         skierGroup.rotation.z = -steerAngle * 0.15;
 
         const inAir = isJumping && skierY > 0.5;
 
         // Whole body pitch forward when airborne
         const bodyPitch = inAir ? 0.4 + Math.min(skierY * 0.02, 0.3) : 0;
-        skierGroup.rotation.x = bodyPitch;
+        skierGroup.rotation.x = bodyPitch + (flipAngle / 180) * Math.PI;
 
         // Hip pivot: crouch when tucking, deep tuck in air
         const crouchAngle = inAir ? 0.9 : (isTucking ? 0.7 : (isBraking ? 0.3 : 0.15));
@@ -1641,8 +2917,12 @@
         const camDist = 10 + speedFactor * 5;
         const camHeight = 5 + speedFactor * 3 + (isTucking ? -1 : 0);
 
-        // In Olympic mode, keep camera on the course centerline
-        const camCenterX = (gameMode === 'olympic') ? getOlympicCurveX(skierGroup.position.z) : skierGroup.position.x * 0.6;
+        // In timed modes, keep camera on the course centerline
+        let camCenterX = skierGroup.position.x * 0.6;
+        if (gameMode === 'olympic') camCenterX = getOlympicCurveX(skierGroup.position.z);
+        else if (gameMode === 'slalom') camCenterX = getSlalomCurveX(skierGroup.position.z);
+        else if (gameMode === 'halfpipe') camCenterX = 0;
+        else if (gameMode === 'skijump') camCenterX = 0;
         const targetX = camCenterX + steerAngle * 0.5;
         const targetY = skierGroup.position.y + camHeight;
         const targetZ = skierGroup.position.z - camDist;
@@ -1667,7 +2947,11 @@
         // Look ahead of skier (further ahead at speed)
         const lookAhead = 12 + speedFactor * 10;
         const lookAheadZ = skierGroup.position.z + lookAhead;
-        const lookCenterX = (gameMode === 'olympic') ? getOlympicCurveX(lookAheadZ) : skierGroup.position.x * 0.3;
+        let lookCenterX = skierGroup.position.x * 0.3;
+        if (gameMode === 'olympic') lookCenterX = getOlympicCurveX(lookAheadZ);
+        else if (gameMode === 'slalom') lookCenterX = getSlalomCurveX(lookAheadZ);
+        else if (gameMode === 'halfpipe') lookCenterX = 0;
+        else if (gameMode === 'skijump') lookCenterX = 0;
         const lookTarget = new THREE.Vector3(
             lookCenterX + steerAngle * 1,
             skierGroup.position.y + 0.5,
@@ -1689,8 +2973,8 @@
     }
 
     function updateTerrain() {
-        // Olympic mode: course is pre-generated, no scrolling needed
-        if (gameMode === 'olympic') return;
+        // Non-freeride modes: course is pre-generated, no scrolling needed
+        if (gameMode === 'olympic' || gameMode === 'slalom' || gameMode === 'halfpipe' || gameMode === 'skijump') return;
 
         const playerZ = skierGroup.position.z;
 
@@ -1749,39 +3033,77 @@
                 return;
             }
         }
+
+        // Safety fence collision (slalom mode)
+        if (gameMode === 'slalom') {
+            const cx = getSlalomCurveX(sz);
+            const sec = SLALOM_COURSE.sections.find(s => sz >= s.zStart && sz < s.zEnd)
+                || SLALOM_COURSE.sections[SLALOM_COURSE.sections.length - 1];
+            const halfW = sec.width / 2;
+            const fenceDist = halfW + 2; // NET_OFFSET = 2
+            const relX = sx - cx;
+            if (Math.abs(relX) >= fenceDist - 0.3) {
+                gameOver(false);
+                return;
+            }
+        }
     }
 
     function checkGates() {
         const sx = skierGroup.position.x;
         const sz = skierGroup.position.z;
         const isOlympic = gameMode === 'olympic';
+        const isSlalom = gameMode === 'slalom';
+
+        function turnGateGreen(gate) {
+            gate.group.children.forEach(child => {
+                if (child.material && child.material.color) {
+                    child.material = child.material.clone();
+                    child.material.color.set(0x22cc44);
+                }
+            });
+        }
 
         for (const gate of gates) {
             if (gate.passed || gate.missed) continue;
 
-            if (isOlympic) {
-                // Downhill: skier must pass on the correct side of the single gate panel
-                // Check when skier crosses the gate's z-line
+            if (isSlalom) {
+                // Slalom: skier must pass on the outside (edge side) of the pole
+                // gate.side is which side the pole is on; skier passes on the same side (toward the edge)
                 if (sz > gate.z - 1 && sz < gate.z + 3) {
                     const relX = sx - gate.x;
-                    // passSide=+1: skier should be to the right (relX > 0)
-                    // passSide=-1: skier should be to the left (relX < 0)
-                    if (relX * gate.passSide > 0) {
+                    if (relX * gate.side > 0) {
                         gate.passed = true;
                         gateCount++;
                         score += 100;
-                        // Turn gate green
-                        gate.group.children.forEach(child => {
-                            if (child.material && child.material.color) {
-                                child.material = child.material.clone();
-                                child.material.color.set(0x22cc44);
-                            }
-                        });
+                        consecutiveMisses = 0;
+                        turnGateGreen(gate);
                     }
                 } else if (sz > gate.z + 5) {
                     gate.missed = true;
                     missedGates++;
-                    // Fade gate out
+                    gate.group.visible = false;
+                    consecutiveMisses++;
+                    slalomMissFlashTimer = 1.0;
+                    if (consecutiveMisses >= 3) {
+                        disqualified = true;
+                        gameOver(false);
+                        return;
+                    }
+                }
+            } else if (isOlympic) {
+                // Olympic: skier must pass on the correct side of the gate
+                if (sz > gate.z - 1 && sz < gate.z + 3) {
+                    const relX = sx - gate.x;
+                    if (relX * gate.passSide > 0) {
+                        gate.passed = true;
+                        gateCount++;
+                        score += 100;
+                        turnGateGreen(gate);
+                    }
+                } else if (sz > gate.z + 5) {
+                    gate.missed = true;
+                    missedGates++;
                     gate.group.visible = false;
                 }
             } else {
@@ -1794,12 +3116,7 @@
                         multiplier = Math.min(10, multiplier + 1);
                         multiplierTimer = 5;
                         score += 100 * multiplier;
-                        gate.group.children.forEach(child => {
-                            if (child.material && child.material.color) {
-                                child.material = child.material.clone();
-                                child.material.color.set(0x22cc44);
-                            }
-                        });
+                        turnGateGreen(gate);
                     }
                 } else if (sz > gate.z + 5) {
                     gate.missed = true;
@@ -1820,12 +3137,20 @@
             if (sectionDisplayTimer > 0) {
                 sectionDisplayTimer -= 0.016;
             }
+        }
 
-            // Finish line
-            if (sz >= finishLineZ && !courseFinished) {
-                courseFinished = true;
-                gameOver(true);
+        // Slalom: section names
+        if (isSlalom) {
+            const sec = SLALOM_COURSE.sections.find(s => sz >= s.zStart && sz < s.zEnd);
+            if (sec && sec.name !== currentSection) {
+                currentSection = sec.name;
             }
+        }
+
+        // Finish line (Olympic + Slalom — halfpipe handled in updateSkier)
+        if ((isOlympic || isSlalom) && sz >= finishLineZ && !courseFinished) {
+            courseFinished = true;
+            gameOver(true);
         }
     }
 
@@ -1930,32 +3255,112 @@
         const rawSecs = gameTime % 60;
         const secs = Math.floor(rawSecs);
 
-        if (gameMode === 'olympic') {
-            // Precise timer for Olympic mode
+        if (gameMode === 'olympic' || gameMode === 'slalom') {
+            // Precise timer for timed modes
             const ms = Math.floor((rawSecs - secs) * 100);
             document.getElementById('timer-display').textContent =
                 mins + ':' + String(secs).padStart(2, '0') + '.' + String(ms).padStart(2, '0');
 
-            const totalGates = STELVIO_COURSE.gatePositions.length;
+            const totalGates = gameMode === 'olympic'
+                ? STELVIO_COURSE.gatePositions.length
+                : SLALOM_COURSE.gatePositions.length;
             document.getElementById('gates-display').textContent =
                 'Gates: ' + gateCount + '/' + totalGates + (missedGates > 0 ? '  MISSED: ' + missedGates : '');
 
-            // Section name
-            const secEl = document.getElementById('section-display');
-            if (sectionDisplayTimer > 0) {
-                secEl.textContent = currentSection;
-                secEl.style.opacity = Math.min(1, sectionDisplayTimer);
-            } else {
-                secEl.style.opacity = '0';
+            // Section name (Olympic only)
+            if (gameMode === 'olympic') {
+                const secEl = document.getElementById('section-display');
+                if (sectionDisplayTimer > 0) {
+                    secEl.textContent = currentSection;
+                    secEl.style.opacity = Math.min(1, sectionDisplayTimer);
+                } else {
+                    secEl.style.opacity = '0';
+                }
             }
 
             // Progress bar
-            const progress = Math.min(1, distance / STELVIO_COURSE.totalLength);
+            const courseLen = gameMode === 'olympic' ? STELVIO_COURSE.totalLength : SLALOM_COURSE.totalLength;
+            const progress = Math.min(1, distance / courseLen);
             document.getElementById('progress-fill').style.width = (progress * 100) + '%';
 
-            // Split display
+            // Split / penalty display
             document.getElementById('split-display').textContent =
                 missedGates > 0 ? '+' + (missedGates * 2) + 's penalties' : 'Clean run!';
+
+            // Slalom miss flash
+            if (gameMode === 'slalom') {
+                const flashEl = document.getElementById('slalom-miss-flash');
+                if (slalomMissFlashTimer > 0) {
+                    slalomMissFlashTimer -= 0.016;
+                    flashEl.style.opacity = Math.min(1, slalomMissFlashTimer * 2);
+                    flashEl.textContent = consecutiveMisses >= 2 ? 'MISSED! (WARNING: ' + consecutiveMisses + '/3)' : 'MISSED!';
+                } else {
+                    flashEl.style.opacity = '0';
+                }
+
+                const warnEl = document.getElementById('consecutive-warn');
+                if (consecutiveMisses >= 1) {
+                    warnEl.textContent = 'Consecutive misses: ' + consecutiveMisses + '/3';
+                    warnEl.style.color = consecutiveMisses >= 2 ? '#ff4444' : '#ff8844';
+                } else {
+                    warnEl.textContent = '';
+                }
+            }
+        } else if (gameMode === 'halfpipe') {
+            // Halfpipe HUD
+            document.getElementById('timer-display').textContent =
+                mins + ':' + String(secs).padStart(2, '0');
+
+            document.getElementById('score-display').style.display = 'block';
+            document.getElementById('score-display').textContent =
+                'Score: ' + Math.floor(score);
+
+            document.getElementById('hits-display').textContent =
+                'Hits: ' + halfpipeHits + '  |  Best: ' + bestTrickScore;
+
+            // Air display — show height and spin while airborne
+            const airEl = document.getElementById('air-display');
+            if (inHalfpipeAir) {
+                const lipY = getHalfpipeTerrainY(HALFPIPE_COURSE.width / 2, skierGroup.position.z);
+                const airH = Math.max(0, skierGroup.position.y - lipY);
+                const spinDeg = Math.abs(Math.round(spinAngle / 180) * 180);
+                airEl.textContent = airH.toFixed(1) + 'm' + (spinDeg > 0 ? '  ' + spinDeg + '\u00B0' : '');
+                airEl.style.color = airH > 3 ? '#ffdd44' : '#44ddff';
+            } else {
+                airEl.textContent = '';
+            }
+
+            // Trick flash after landing
+            const trickEl = document.getElementById('trick-flash');
+            if (halfpipeTrickFlashTimer > 0) {
+                halfpipeTrickFlashTimer -= 0.016;
+                trickEl.textContent = halfpipeTrickFlash;
+                trickEl.style.opacity = Math.min(1, halfpipeTrickFlashTimer);
+            } else {
+                trickEl.style.opacity = '0';
+            }
+
+            // Progress bar
+            const progress = Math.min(1, distance / HALFPIPE_COURSE.totalLength);
+            document.getElementById('progress-fill').style.width = (progress * 100) + '%';
+        } else if (gameMode === 'skijump') {
+            // Ski jump HUD
+            const speedKmh = Math.floor(speed * 3.6);
+            document.getElementById('jump-speed-display').textContent = 'Speed: ' + speedKmh + ' km/h';
+            document.getElementById('timer-display').textContent = mins + ':' + String(secs).padStart(2, '0');
+
+            if (skijumpPhase === 'inrun') {
+                document.getElementById('jump-distance-display').textContent = '';
+                document.getElementById('jump-style-display').textContent = 'Tuck (W) for speed!';
+                document.getElementById('jump-lean-display').textContent = '';
+            } else if (skijumpPhase === 'flight') {
+                document.getElementById('jump-distance-display').textContent = skijumpDistance.toFixed(1) + 'm';
+                document.getElementById('jump-style-display').textContent = 'Lean forward (W)!';
+                const leanQuality = 1 - Math.min(1, Math.abs(skijumpLeanAngle - 42) / 42);
+                const leanColor = leanQuality > 0.7 ? '#44dd44' : leanQuality > 0.4 ? '#ffdd44' : '#ff4444';
+                document.getElementById('jump-lean-display').textContent = 'Lean: ' + Math.round(skijumpLeanAngle) + '\u00B0';
+                document.getElementById('jump-lean-display').style.color = leanColor;
+            }
         } else {
             document.getElementById('timer-display').textContent =
                 mins + ':' + String(secs).padStart(2, '0');
@@ -1969,8 +3374,30 @@
     }
 
     // --- MAIN LOOP ---
+    function togglePause() {
+        gamePaused = !gamePaused;
+        document.getElementById('pause-screen').style.display = gamePaused ? 'flex' : 'none';
+        if (!gamePaused) {
+            clock.getDelta();
+            animate();
+        }
+    }
+
+    function pauseRestart() {
+        gamePaused = false;
+        document.getElementById('pause-screen').style.display = 'none';
+        startGame();
+    }
+
+    function pauseMainMenu() {
+        gamePaused = false;
+        gameRunning = false;
+        document.getElementById('pause-screen').style.display = 'none';
+        document.getElementById('start-screen').style.display = 'flex';
+    }
+
     function animate() {
-        if (!gameRunning) return;
+        if (!gameRunning || gamePaused) return;
         requestAnimationFrame(animate);
 
         const delta = Math.min(clock.getDelta(), 0.05);
